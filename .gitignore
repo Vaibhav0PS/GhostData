@@ -1,0 +1,24 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+
+# Testing & cache
+.cache/
+.pytest_cache/
+code/cache/
+
+# IDE
+.idea/
+.vscode/
+*.swp

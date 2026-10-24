@@ -77,15 +77,27 @@ class LogExtractor(BaseExtractor):
 
             user_id = kv.get("user_id") or kv.get("customer_reference") or kv.get("subject_ref") or kv.get("subject_reference")
             lookup_key = kv.get("lookup_key")
-            if not user_id and lookup_key and str(lookup_key).startswith("user_"):
-                user_id = str(lookup_key)
+            lookup_val = kv.get("lookup_value")
+            identifier = kv.get("identifier")
+
+            for cand in (lookup_key, lookup_val, identifier):
+                if not user_id and cand and str(cand).startswith("user_"):
+                    user_id = str(cand)
 
             if user_id in ("null", "None", ""):
                 user_id = None
 
-            email = kv.get("email") or kv.get("customer_email") or kv.get("correlation_key") or kv.get("matched_value") or kv.get("identifier")
-            if not email and lookup_key and "@" in str(lookup_key):
-                email = str(lookup_key)
+            email = (
+                kv.get("email")
+                or kv.get("customer_email")
+                or kv.get("requester_email")
+                or kv.get("owner_email")
+                or kv.get("correlation_key")
+                or kv.get("matched_value")
+            )
+            for cand in (lookup_key, lookup_val, identifier):
+                if not email and cand and "@" in str(cand):
+                    email = str(cand)
 
             if email in ("null", "None", "") or (email and "@" not in str(email)):
                 s_ref = kv.get("subject_reference") or kv.get("subject_ref")
@@ -100,7 +112,10 @@ class LogExtractor(BaseExtractor):
             if phone in ("null", "None", ""):
                 phone = None
 
+            corr_key = str(kv.get("correlation_key") or "").strip().strip('"')
             email_hash = kv.get("email_hash")
+            if not email_hash and len(corr_key) == 64 and all(c in "0123456789abcdefABCDEF" for c in corr_key):
+                email_hash = corr_key.lower()
             if email_hash in ("null", "None", ""):
                 email_hash = None
 
@@ -138,13 +153,26 @@ class LogExtractor(BaseExtractor):
         result = str(kv.get("result", "")).upper()
         http_status = str(kv.get("http_status", ""))
         rows = str(kv.get("rows", ""))
+        event = str(kv.get("event", "")).lower()
 
-        # 1. Negative readback proof -> ABSENT
+        # 1. Direct explicit result values
         if result in ("NOT_FOUND", "MISS") or http_status == "404" or rows == "0":
             return "ABSENT"
+        if result in ("FOUND", "HIT", "IDENTIFIABLE"):
+            return "PRESENT"
+        if result == "ACTIVE":
+            return "ACTIVE"
+        if result == "DISABLED":
+            return "DISABLED"
+        if result == "BLOCKED":
+            return "BLOCKED"
+        if result == "ANONYMIZED":
+            return "ANONYMIZED"
+        if result == "REDACTED":
+            return "REDACTED"
 
         # 2. Positive readback proof -> PRESENT (or specific states below)
-        is_positive_read = result in ("FOUND", "HIT") or http_status == "200" or rows in ("1", "true")
+        is_positive_read = http_status == "200" or rows in ("1", "true")
 
         # Integration connectors
         if resource_id.startswith("data_flow_"):
@@ -164,27 +192,44 @@ class LogExtractor(BaseExtractor):
 
         # Analytics profiles
         if resource_id.startswith("analytics_"):
-            # Check for explicitly nulled/anonymized profile readback
             c_ref = kv.get("customer_reference")
             em = kv.get("email")
             ph = kv.get("phone")
             eh = kv.get("email_hash")
+            d_id = kv.get("direct_identifiers")
             if (
                 c_ref in (None, "null", "None", "")
                 and em in (None, "null", "None", "")
                 and ph in (None, "null", "None", "")
                 and eh in (None, "null", "None", "")
-                and "read_completed" in str(kv.get("event", ""))
+                and ("read_completed" in event or "profile_read" in event or d_id in (0, "0"))
             ):
                 return "ANONYMIZED"
+            elif em and em not in (None, "null", "None", ""):
+                return "PRESENT"
+
+        # Support tickets
+        if resource_id.startswith("support_"):
+            if kv.get("message_text") == "[REDACTED]":
+                return "REDACTED"
+            r_em = kv.get("requester_email")
+            c_ref = kv.get("customer_reference")
+            if (r_em and r_em not in ("null", "None", "")) or (c_ref and c_ref not in ("null", "None", "")):
+                return "PRESENT"
+
+        # Customer exports
+        if resource_id.startswith("export_"):
+            if kv.get("available") in ("true", True, 1, "1"):
+                return "PRESENT"
 
         # Account tombstones
         if resource_id.startswith("tombstone_"):
             return "REDACTED"
 
-        # Direct PII scan detection in messages
-        if "message_pii_scan" in str(kv.get("event", "")):
-            return "PRESENT"
+        # Direct PII scan detection in messages/attachments/analytics
+        if any(k in event for k in ("message_pii_scan", "attachment_pii_scan", "analytics_identity_scan")):
+            if kv.get("direct_identifiers") in ("1", 1) or kv.get("matched_value"):
+                return "PRESENT"
 
         if is_positive_read:
             return "PRESENT"

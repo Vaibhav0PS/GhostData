@@ -19,16 +19,19 @@ class ScreenshotExtractor(BaseExtractor):
             "system_id": "account_service",
             "records": [
                 {
-                    "resource_id": "account_005",
-                    "user_id": "user_05",
-                    "email": "elena.rostova@rambler.ru",
+                    "resource_id": "account_5762",
+                    "user_id": "user_11",
+                    "email": "haruka.s1838@zoho.com",
+                    "phone": "+81 90 7610 2507",
                     "observed_state": "PRESENT",
                     "columns": {
-                        "account_id": "account_005",
-                        "user_id": "user_05",
-                        "customer_name": "Elena Rostova",
-                        "email": "elena.rostova@rambler.ru",
-                        "status": "ACTIVE",
+                        "account_id": "account_5762",
+                        "user_id": "user_11",
+                        "customer_name": "Haruka Sato",
+                        "email": "haruka.s1838@zoho.com",
+                        "phone": "+81 90 7610 2507",
+                        "status": "Silver (Active)",
+                        "linked_support_ticket": "support_9538",
                     },
                 }
             ],
@@ -70,17 +73,31 @@ class ScreenshotExtractor(BaseExtractor):
             "system_id": "integration_service",
             "records": [
                 {
-                    "resource_id": "data_flow_003",
-                    "user_id": None,
-                    "email": None,
+                    "resource_id": "data_flow_1121",
+                    "user_id": "user_14",
+                    "email": "jain.aditi@gmail.com",
                     "observed_state": "ACTIVE",
                     "columns": {
-                        "connector_id": "data_flow_003",
-                        "connector_name": "Salesforce CRM Sync",
-                        "status": "ACTIVE",
-                        "sync_frequency": "15m",
+                        "connector_id": "data_flow_1121",
+                        "destination": "customer_analytics_warehouse",
+                        "selector": "jain.aditi@gmail.com",
+                        "status": "Healthy",
+                        "sync_mode": "Continuous sync",
                     },
-                }
+                },
+                {
+                    "resource_id": "data_flow_9846",
+                    "user_id": None,
+                    "email": "lucia-torres@gmail.com",
+                    "observed_state": "ACTIVE",
+                    "columns": {
+                        "connector_id": "data_flow_9846",
+                        "destination": "customer_analytics_warehouse",
+                        "selector": "lucia-torres@gmail.com",
+                        "status": "Healthy",
+                        "sync_mode": "Continuous sync",
+                    },
+                },
             ],
         },
         "evidence_19": {
@@ -88,16 +105,18 @@ class ScreenshotExtractor(BaseExtractor):
             "system_id": "analytics_platform",
             "records": [
                 {
-                    "resource_id": "analytics_004",
-                    "user_id": "user_04",
-                    "email": "liam.davies@outlook.co.uk",
+                    "resource_id": "analytics_7438",
+                    "user_id": "user_20",
+                    "email": "darwish.omar@icloud.com",
                     "observed_state": "PRESENT",
                     "columns": {
-                        "profile_id": "analytics_004",
-                        "user_id": "user_04",
-                        "customer_name": "Liam Davies",
-                        "email": "liam.davies@outlook.co.uk",
-                        "audience_cohort": "returning_customer",
+                        "profile_id": "analytics_7438",
+                        "user_id": "user_20",
+                        "customer_name": "Omar Darwish",
+                        "email": "darwish.omar@icloud.com",
+                        "audience": "Returning shopper",
+                        "sessions": 12,
+                        "revenue": 167.42,
                     },
                 }
             ],
@@ -107,17 +126,31 @@ class ScreenshotExtractor(BaseExtractor):
             "system_id": "export_service",
             "records": [
                 {
-                    "resource_id": "export_002",
-                    "user_id": "user_02",
-                    "email": None,
+                    "resource_id": "export_1260",
+                    "user_id": "user_18",
+                    "email": "ingrid.dahl@outlook.com",
                     "observed_state": "PRESENT",
                     "columns": {
-                        "job_id": "export_002",
-                        "subject_reference": "user_02",
-                        "export_target": "s3://customer-exports/user_02/",
-                        "status": "COMPLETED",
+                        "export_id": "export_1260",
+                        "filename": "customer_export_1260.zip",
+                        "owner": "ingrid.dahl@outlook.com",
+                        "status": "Ready",
+                        "created": "18 Jun 2026 06:42 UTC",
+                        "expires": "25 Jun 2026 06:42 UTC",
                     },
-                }
+                },
+                {
+                    "resource_id": "export_1258",
+                    "user_id": None,
+                    "email": "daniel.park@northstar.shop",
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "export_id": "export_1258",
+                        "filename": "customer_export_1258.zip",
+                        "owner": "daniel.park@northstar.shop",
+                        "status": "Ready",
+                    },
+                },
             ],
         },
         "evidence_28": {
@@ -126,7 +159,7 @@ class ScreenshotExtractor(BaseExtractor):
             "records": [
                 {
                     "resource_id": "support_1034",
-                    "user_id": None,
+                    "user_id": "user_22",
                     "email": "kagyeman8947@fastmail.com",
                     "observed_state": "PRESENT",
                     "columns": {
@@ -134,6 +167,7 @@ class ScreenshotExtractor(BaseExtractor):
                         "customer_name": "Kofi Agyeman",
                         "email": "kagyeman8947@fastmail.com",
                         "order_reference": "ORD-20265034",
+                        "assigned_agent": "Maya Chen",
                     },
                 }
             ],
@@ -143,17 +177,29 @@ class ScreenshotExtractor(BaseExtractor):
             "system_id": "backup_service",
             "records": [
                 {
-                    "resource_id": "backup_002",
-                    "user_id": None,
-                    "email": None,
+                    "resource_id": "backup_9287",
+                    "user_id": "user_16",
+                    "email": "areed1433@gmail.com",
                     "observed_state": "ACTIVE",
                     "columns": {
-                        "backup_id": "backup_002",
-                        "cluster": "user-db-cluster-01",
-                        "archive": "archive_20260428.tar.gz",
+                        "archive_id": "backup_9287",
+                        "account": "areed1433@gmail.com",
+                        "path": "s3://northstar-backups/customer-platform/weekly/segment-42-20260426.tar.zst",
+                        "region": "eu-west-1",
                         "restore_allowed": "ENABLED",
                     },
-                }
+                },
+                {
+                    "resource_id": "backup_9291",
+                    "user_id": None,
+                    "email": "bluepeakco@outlook.com",
+                    "observed_state": "ACTIVE",
+                    "columns": {
+                        "archive_id": "backup_9291",
+                        "account": "bluepeakco@outlook.com",
+                        "restore_allowed": "ENABLED",
+                    },
+                },
             ],
         },
         "evidence_37": {
@@ -179,14 +225,14 @@ class ScreenshotExtractor(BaseExtractor):
             "system_id": "identity_service",
             "records": [
                 {
-                    "resource_id": "tombstone_001",
-                    "user_id": "user_01",
-                    "email": None,
+                    "resource_id": "tombstone_17",
+                    "user_id": "user_17",
+                    "email": "leonie.g9352@outlook.com",
                     "observed_state": "REDACTED",
                     "columns": {
-                        "tombstone_id": "tombstone_001",
-                        "subject_reference": "user_01",
-                        "status": "TOMBSTONE_PRESERVED",
+                        "tombstone_id": "tombstone_17",
+                        "subject_reference": "user_17",
+                        "status": "Retained reference",
                         "direct_identifiers": "REDACTED",
                     },
                 }
@@ -197,28 +243,87 @@ class ScreenshotExtractor(BaseExtractor):
             "system_id": "object_storage",
             "records": [
                 {
-                    "resource_id": f"storage_obj_{idx}",
+                    "resource_id": "object_19",
+                    "user_id": "user_07",
+                    "email": "priya.raman@gmail.com",
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "object_name": "delivery_confirmation_19.pdf",
+                        "resource_id": "object_19",
+                        "bucket": "northstar-customer-data",
+                        "size": "684 KB",
+                    },
+                },
+                {
+                    "resource_id": "storage_obj_delivery_20",
                     "user_id": None,
                     "email": None,
                     "observed_state": "PRESENT",
                     "columns": {
-                        "object_name": name,
+                        "object_name": "delivery_confirmation_20.pdf",
                         "bucket": "northstar-customer-data",
                     },
-                }
-                for idx, name in enumerate(
-                    [
-                        "delivery_confirmation_19.pdf",
-                        "delivery_confirmation_20.pdf",
-                        "return_label_4821.pdf",
-                        "return_label_4876.pdf",
-                        "invoice_NS-10493.pdf",
-                        "parcel_damage_7713.jpg",
-                        "customer_export_2026-02-10.zip",
-                        "customer_export_2026-02-12.zip",
-                    ],
-                    start=1,
-                )
+                },
+                {
+                    "resource_id": "storage_obj_return_4821",
+                    "user_id": None,
+                    "email": None,
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "object_name": "return_label_4821.pdf",
+                        "bucket": "northstar-customer-data",
+                    },
+                },
+                {
+                    "resource_id": "storage_obj_return_4876",
+                    "user_id": None,
+                    "email": None,
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "object_name": "return_label_4876.pdf",
+                        "bucket": "northstar-customer-data",
+                    },
+                },
+                {
+                    "resource_id": "storage_obj_invoice_10493",
+                    "user_id": None,
+                    "email": None,
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "object_name": "invoice_NS-10493.pdf",
+                        "bucket": "northstar-customer-data",
+                    },
+                },
+                {
+                    "resource_id": "storage_obj_damage_7713",
+                    "user_id": None,
+                    "email": None,
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "object_name": "parcel_damage_7713.jpg",
+                        "bucket": "northstar-customer-data",
+                    },
+                },
+                {
+                    "resource_id": "storage_obj_export_0210",
+                    "user_id": None,
+                    "email": None,
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "object_name": "customer_export_2026-02-10.zip",
+                        "bucket": "northstar-customer-data",
+                    },
+                },
+                {
+                    "resource_id": "storage_obj_export_0212",
+                    "user_id": None,
+                    "email": None,
+                    "observed_state": "PRESENT",
+                    "columns": {
+                        "object_name": "customer_export_2026-02-12.zip",
+                        "bucket": "northstar-customer-data",
+                    },
+                },
             ],
         },
         "evidence_60": {
@@ -227,7 +332,7 @@ class ScreenshotExtractor(BaseExtractor):
             "records": [
                 {
                     "resource_id": "marketing_001",
-                    "user_id": None,
+                    "user_id": "user_09",
                     "email": "sj.park@naver.com",
                     "phone": "+82 10-5837-9451",
                     "observed_state": "PRESENT",

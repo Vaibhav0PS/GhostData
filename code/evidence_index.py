@@ -199,11 +199,37 @@ class EvidenceIndex:
 
         return eligible
 
+    def classify_observation_necessity(
+        self,
+        record: EvidenceRecord,
+        subject: SubjectIdentity,
+    ) -> str:
+        """Distinguishes decision-critical facts/unknowns from harmless background observations.
+
+        Returns:
+            - 'DECISION_CRITICAL_UNKNOWN': Concerns a subject's resource but state is unresolved.
+            - 'DECISION_FACT': Factual observation directly establishing state of a subject's resource.
+            - 'IRRELEVANT': Operational trace, health check, background task, or unrelated entity.
+        """
+        if record.matches_subject(subject):
+            if record.observed_state == "UNKNOWN":
+                return "DECISION_CRITICAL_UNKNOWN"
+            return "DECISION_FACT"
+        return "IRRELEVANT"
+
+    def get_decision_critical_unknowns(
+        self,
+        subject: SubjectIdentity,
+        audit_at: str,
+    ) -> List[EvidenceRecord]:
+        """Returns temporally eligible observations on the subject that remain unresolved (UNKNOWN)."""
+        eligible = self.get_eligible_observations_for_subject(subject, audit_at)
+        return [r for r in eligible if r.observed_state == "UNKNOWN"]
+
     def detect_replica_drift(
         self,
         observations: List[EvidenceRecord],
     ) -> List[Tuple[EvidenceRecord, EvidenceRecord]]:
-        """Identifies conflicting eligible observations for the same resource across topologies."""
         conflicts: List[Tuple[EvidenceRecord, EvidenceRecord]] = []
         grouped: Dict[str, List[EvidenceRecord]] = defaultdict(list)
         for obs in observations:

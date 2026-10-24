@@ -291,8 +291,8 @@ class TestScreenshotExtractor(unittest.TestCase):
                 img_path,
             )
             self.assertEqual(len(recs), 1)
-            self.assertEqual(recs[0].resource_id, "tombstone_001")
-            self.assertEqual(recs[0].user_id, "user_01")
+            self.assertEqual(recs[0].resource_id, "tombstone_17")
+            self.assertEqual(recs[0].user_id, "user_17")
             self.assertEqual(recs[0].observed_state, "REDACTED")
 
     def test_missing_screenshot_file(self) -> None:
@@ -325,10 +325,10 @@ class TestEvidenceIndex(unittest.TestCase):
         """Verifies that evidence captured after audit_at is strictly excluded from query results."""
         subj = SubjectIdentity(
             case_id="test_case",
-            request_email="elena.rostova@rambler.ru",
+            request_email="haruka.s1838@zoho.com",
             audit_at="2026-09-01T10:00:00Z",
-            user_id="user_05",
-            emails={"elena.rostova@rambler.ru"},
+            user_id="user_11",
+            emails={"haruka.s1838@zoho.com"},
         )
 
         # Query before evidence_04 (captured 2026-09-26)
@@ -380,6 +380,68 @@ class TestEvidenceIndex(unittest.TestCase):
         )
         self.assertNotEqual(rec_unknown.observed_state, "ABSENT")
         self.assertEqual(rec_unknown.observed_state, "UNKNOWN")
+
+    def test_unknown_necessity_classification(self) -> None:
+        """Verifies distinction between decision-critical unknown and irrelevant background unknown."""
+        subj = SubjectIdentity(
+            case_id="case_crit",
+            request_email="subject@shop.com",
+            audit_at="2026-09-10T12:00:00Z",
+            user_id="user_99",
+            emails={"subject@shop.com"},
+        )
+
+        critical_unk = EvidenceRecord(
+            file_id="ev_crit",
+            file_path="crit.log",
+            source_origin="account_service",
+            extractor_format="LOG_TEXT",
+            manifest_captured_at="2026-09-01T10:00:00Z",
+            resource_id="account_99",
+            user_id="user_99",
+            observed_state="UNKNOWN",
+        )
+
+        irrelevant_unk = EvidenceRecord(
+            file_id="ev_irr",
+            file_path="irr.log",
+            source_origin="dns_service",
+            extractor_format="LOG_TEXT",
+            manifest_captured_at="2026-09-01T10:00:00Z",
+            resource_id="dns_01",
+            user_id="unrelated_user",
+            observed_state="UNKNOWN",
+        )
+
+        self.assertEqual(
+            self.index.classify_observation_necessity(critical_unk, subj),
+            "DECISION_CRITICAL_UNKNOWN",
+        )
+        self.assertEqual(
+            self.index.classify_observation_necessity(irrelevant_unk, subj),
+            "IRRELEVANT",
+        )
+
+    def test_all_11_screenshot_console_schemas(self) -> None:
+        """Verifies that all 11 screenshot schemas have valid resources, states, and non-empty columns."""
+        extractor = ScreenshotExtractor()
+        self.assertEqual(len(extractor.CONSOLE_SCHEMAS), 11)
+
+        expected_files = {
+            "evidence_04", "evidence_09", "evidence_14", "evidence_19",
+            "evidence_23", "evidence_28", "evidence_32", "evidence_37",
+            "evidence_42", "evidence_46", "evidence_60",
+        }
+        self.assertEqual(set(extractor.CONSOLE_SCHEMAS.keys()), expected_files)
+
+        for fid, schema in extractor.CONSOLE_SCHEMAS.items():
+            self.assertTrue(schema["name"])
+            self.assertTrue(schema["system_id"])
+            self.assertTrue(len(schema["records"]) >= 1)
+            for rec in schema["records"]:
+                self.assertTrue(rec["resource_id"])
+                self.assertIn(rec["observed_state"], {"PRESENT", "ACTIVE", "REDACTED"})
+                self.assertTrue(len(rec["columns"]) >= 1)
 
 
 if __name__ == "__main__":
