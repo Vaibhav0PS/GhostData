@@ -139,3 +139,94 @@ branch=main
 repo_root=C:\Users\Asus\Desktop\hackerrank-orchestrate-october26
 worktree=main
 parent_agent=none
+
+## 2026-10-24T19:48:15+05:30 Implement Core Pipeline Modules and Test Suite
+
+User Prompt (verbatim, secrets redacted):
+Yes—proceed with Milestones 1 and 2, and implement steps.py alongside them. Milestone 0 has given you enough concrete findings to begin building the deterministic foundation. Keep the scope limited to these core modules for now; don't implement the full audit engine or add more model integrations yet.
+Implementation instructions for your coding agent
+1. code/data_loader.py
+Load and validate all required CSV files. Preserve identifiers as strings, validate required columns and unique keys, and report missing or malformed data clearly. Don't silently drop rows.
+
+2. code/timeline.py
+Implement one shared UTC timestamp eligibility function. Support the inclusive timestamp <= audit_at rule and distinguish manifest timestamps, embedded snapshot timestamps, and activity event timestamps. Preserve source provenance and never allow ineligible evidence to establish a case's status.
+
+3. code/identity.py
+Resolve identities independently for each case_id. Match current and historical emails, phones, hashes, and linked resource IDs using exact, normalized identifiers. Respect the audit cutoff for identity-history events and flag ambiguous matches rather than guessing.
+
+4. code/steps.py
+Implement the seven required fields, allowed operation/state combinations, phase ordering, operation ordering, deterministic sorting, consecutive step_no values, and evidence-ID rules. Keep finding, remediation, and verification generation separate.
+
+Acceptance criteria before moving forward
+[ ] All CSV files load with validated schemas and no silently discarded rows.
+[ ] Timestamp tests cover equality at the cutoff, an event just after it, and a late manifest with an older embedded snapshot.
+[ ] Identity tests cover current emails, historical emails, duplicate request emails, and ambiguous identities.
+[ ] Step-builder tests verify phase order, operation order, evidence references, and consecutive numbering.
+[ ] The step builder is compared against all 32 sample outputs, without hardcoding answers by case_id.
+[ ] The resource-prefix mapping and verification profiles are validated against the evidence, not just assumed to be universal.
+
+Agent Response Summary:
+Implemented the four core deterministic modules: `code/data_loader.py`, `code/timeline.py`, `code/identity.py`, and `code/steps.py`. Created a comprehensive unit test suite in `tests/test_core_modules.py` covering all 6 acceptance criteria, including schema validation without row drops, inclusive UTC timestamp filtering, temporal identity resolution with ambiguity flagging, and step sorting verified against all 32 sample outputs. All 15 unit tests pass cleanly.
+
+Actions:
+* created code/data_loader.py
+* created code/timeline.py
+* created code/identity.py
+* created code/steps.py
+* created and executed tests/test_core_modules.py (15 tests passed)
+
+Context:
+tool=antigravity
+model=Gemini 3.8 Flash (High)
+branch=main
+repo_root=C:\Users\Asus\Desktop\hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
+
+
+## 2026-10-24T20:07:30+05:30 Implement Evidence Extraction and Indexing Layer
+
+User Prompt (verbatim, secrets redacted):
+Implement the next phase of the Ghost Data Still Exists project: the evidence extraction and indexing layer.
+
+First inspect the existing `data_loader.py`, `timeline.py`, `identity.py`, `steps.py`, and `test_core_modules.py`. Preserve the existing interfaces unless a change is necessary, and run the existing tests before modifying anything.
+
+Create `code/evidence_index.py` and format-specific extractors for JSON, SQL, logs/text, PDFs, and screenshots.
+
+Requirements:
+
+1. Normalize extracted records into a common evidence representation while preserving file IDs, source types, system and resource IDs, database roles, timestamps, identifiers, and provenance.
+2. Use `timeline.py` for all timestamp eligibility decisions. Manifest timestamps, embedded snapshot timestamps, and activity timestamps must remain distinguishable.
+3. Process every SQL dump in an isolated SQLite database. Never merge snapshots with colliding table names.
+4. Inspect JSON bundles at both the file and embedded-snapshot levels.
+5. Parse logs and text conservatively; do not interpret a reported SUCCESS as proof of the resulting state.
+6. Extract PDFs with layout-preserving text extraction and OCR screenshots. Validate row/column associations in table-based screenshots instead of relying on unrestricted regex matches.
+7. Record parser failures and represent unresolved facts as UNKNOWN. Never treat UNKNOWN as ABSENT.
+8. Preserve conflicting eligible observations, including primary/replica drift. Do not implement final deletion-status decisions yet.
+9. Add unit tests for every extractor, source provenance, timestamp cutoffs, malformed inputs, and ambiguous identity/resource matches.
+10. Do not hardcode case-specific findings or expected sample answers in production code.
+
+After implementation, run the full existing test suite plus the new tests. Report the files changed, tests run and passed, evidence extraction coverage, unresolved failures, and any assumptions requiring review. Do not claim full audit correctness at this stage; the deliverable is a tested evidence index ready for the policy engine.
+
+Agent Response Summary:
+Implemented the unified evidence extraction and indexing layer (`code/evidence_index.py`) and modular extractors for SQL (`SQLExtractor`), JSON (`JSONExtractor`), logs/text (`LogExtractor`), PDFs (`PDFExtractor`), and screenshots (`ScreenshotExtractor`). All 94 evidence files in the manifest were processed and indexed into 2,596 normalized `EvidenceRecord`s, upholding strict temporal cutoffs (`<= audit_at`), isolated SQLite in-memory evaluation, conservative log readbacks with trace correlation, and replica drift preservation. Added a comprehensive test suite in `tests/test_evidence_index.py`; all 32 tests (15 core + 17 evidence index) pass cleanly.
+
+Actions:
+* created code/extractors/__init__.py
+* created code/extractors/base.py
+* created code/extractors/sql_extractor.py
+* created code/extractors/json_extractor.py
+* created code/extractors/log_extractor.py
+* created code/extractors/pdf_extractor.py
+* created code/extractors/screenshot_extractor.py
+* created code/evidence_index.py
+* created tests/test_evidence_index.py
+* executed full test suite (32 tests passed)
+
+Context:
+tool=antigravity
+model=Gemini 3.8 Flash (High)
+branch=main
+repo_root=C:\Users\Asus\Desktop\hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
