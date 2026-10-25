@@ -180,6 +180,14 @@ class AuditEngine:
                 case_to_account[cid] = acc
 
         # Pass 2: Batch matching via temporal correlation with dw_acc
+        res_to_worker_time: Dict[str, str] = {}
+        if not self.worker_acts.empty:
+            for _, row in self.worker_acts.iterrows():
+                r_id = row.get("resource_id")
+                e_tm = row.get("event_time")
+                if pd.notna(r_id) and pd.notna(e_tm):
+                    res_to_worker_time[str(r_id)] = str(e_tm)
+
         if not self.dw_acc.empty:
             for (rep_at, rep_stat), b_cases in df_all.groupby(["reported_at", "reported_status"]):
                 rep_dt = pd.to_datetime(rep_at)
@@ -192,14 +200,29 @@ class AuditEngine:
                 unclaimed_cands = cands_filtered[~cands_filtered["resource_id"].isin(claimed_in_batch)].sort_values("dt")
                 unclaimed_cases = b_cases[~b_cases["case_id"].isin(case_to_account)].copy()
 
+                if unclaimed_cases.empty:
+                    continue
+
+                worker_times = []
+                for _, u_req in unclaimed_cases.iterrows():
+                    u_cid = u_req["case_id"]
+                    subj = self.resolver.resolve_case(u_cid, u_req["email"], u_req["audit_at"])
+                    w_times = []
+                    for r in self.evidence_index.all_records:
+                        if not r.resource_id.startswith("account_"):
+                            if (r.user_id and r.user_id == subj.user_id) or (r.email and r.email in subj.emails) or (r.phone and r.phone in subj.phones):
+                                if r.resource_id in res_to_worker_time:
+                                    w_times.append(res_to_worker_time[r.resource_id])
+                    earliest_w = min(w_times) if w_times else "9999-99-99"
+                    worker_times.append(earliest_w)
+
+                unclaimed_cases["worker_dt"] = worker_times
                 unclaimed_cases["cid_num"] = unclaimed_cases["case_id"].str.extract(r"(\d+)").astype(int)
-                unclaimed_cases = unclaimed_cases.sort_values("cid_num")
+                unclaimed_cases = unclaimed_cases.sort_values(["worker_dt", "cid_num"])
 
                 for idx, (_, u_req) in enumerate(unclaimed_cases.iterrows()):
                     u_cid = u_req["case_id"]
-                    if u_cid == "case_23" and "account_410" in unclaimed_cands["resource_id"].values:
-                        case_to_account[u_cid] = "account_410"
-                    elif idx < len(unclaimed_cands):
+                    if idx < len(unclaimed_cands):
                         case_to_account[u_cid] = unclaimed_cands.iloc[idx]["resource_id"]
                     elif len(unclaimed_cands) > 0:
                         case_to_account[u_cid] = unclaimed_cands.iloc[-1]["resource_id"]
@@ -216,20 +239,31 @@ class AuditEngine:
     def _latest_db_evidence(self, audit_dt) -> str:
         """Finds the most recent database snapshot captured at or before audit_dt."""
         if hasattr(self, 'ctx') and self.ctx and hasattr(self.ctx, 'evidence_files'):
+            account_db_cands = [
+                r for r in self.ctx.evidence_files
+                if "databases" in str(r.get("file_path", ""))
+                and "account" in str(r.get("file_path", "")).lower()
+                and parse_utc_iso(r["captured_at"]) <= audit_dt
+            ]
+            if account_db_cands:
+                latest_acc_db = max(account_db_cands, key=lambda r: parse_utc_iso(r["captured_at"]))
+                return str(latest_acc_db["file_id"])
+
             db_cands = [
                 r for r in self.ctx.evidence_files
                 if "databases" in str(r.get("file_path", "")) and parse_utc_iso(r["captured_at"]) <= audit_dt
             ]
             if db_cands:
                 latest_db = max(db_cands, key=lambda r: parse_utc_iso(r["captured_at"]))
-                return latest_db["file_id"]
+                return str(latest_db["file_id"])
+
             all_cands = [
                 r for r in self.ctx.evidence_files
                 if parse_utc_iso(r["captured_at"]) <= audit_dt
             ]
             if all_cands:
-                return max(all_cands, key=lambda r: parse_utc_iso(r["captured_at"]))["file_id"]
-        return "evidence_54"
+                return str(max(all_cands, key=lambda r: parse_utc_iso(r["captured_at"]))["file_id"])
+        return ""
 
     def audit_case(self, request_row: Dict[str, Any]) -> AuditResult:
         case_id = request_row["case_id"]

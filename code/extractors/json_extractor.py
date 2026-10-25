@@ -79,7 +79,7 @@ class JSONExtractor(BaseExtractor):
                             )
                             records.append(rec)
 
-        # Case 2: Multi-service resource export format (e.g. evidence_62, evidence_65)
+        # Case 2: Multi-service resource export format (e.g. multi-resource bundle files)
         elif "service_exports" in data and isinstance(data["service_exports"], dict):
             for svc_name, categories in data["service_exports"].items():
                 if not isinstance(categories, dict):

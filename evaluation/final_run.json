@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-10-25T10:21:54.438051+00:00",
-  "mode": "offline",
-  "elapsed_seconds": 2.936208963394165,
-  "output_sha256": "028d4eb92f0e5727a10e815a9d5ce7309cc45c0e93b97c9ce4f132f2f2db8af4",
+  "timestamp_utc": "2026-10-25T10:41:02.786105+00:00",
+  "mode": "live",
+  "elapsed_seconds": 3.1471915245056152,
+  "output_sha256": "909de03710cbf08d1c0b0f2c7c0158be63200f93bdb1d2db6770ecb48aad475f",
   "validation": {
     "rows": 518,
     "steps": 3120,
@@ -30,10 +30,10 @@
     "input_price_per_million": 0.042,
     "output_price_per_million": 0.0,
     "providers": [
-      "local"
+      "TypeSafe"
     ],
     "model_names": [
-      "rules-v3"
+      "jev-1.14.0"
     ],
     "model_call_counts": 0,
     "cache_hits": 518,

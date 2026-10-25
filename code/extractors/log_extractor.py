@@ -264,7 +264,7 @@ class LogExtractor(BaseExtractor):
         ts = ts_match.group(1) if ts_match else None
         rest = line[len(ts):].strip() if ts else line
 
-        # 1. Pipe-delimited handover format: "- 2026-10-01T12:00:00Z | account_service | account_146 | USER_PROFILE | NOT_FOUND | e.lindberg18@yahoo.com"
+        # 1. Pipe-delimited handover format: "- <iso_timestamp> | <target_system> | <resource_id> | <type> | <status> | <email>"
         if rest.startswith("- ") and "|" in rest:
             parts = [p.strip() for p in rest[2:].split("|")]
             if len(parts) >= 6:

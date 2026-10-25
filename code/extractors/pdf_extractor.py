@@ -47,7 +47,7 @@ class PDFExtractor(BaseExtractor):
                 )
             ]
 
-        # 1. Check for Disputed Orders and Tax Records Register (evidence_27)
+        # 1. Check for Disputed Orders and Tax Records Register
         if "DISPUTED ORDERS AND TAX RECORDS REGISTER" in full_text:
             for match in self.DISPUTED_ROW_REGEX.finditer(full_text):
                 order_id = match.group(1).strip()
@@ -86,7 +86,7 @@ class PDFExtractor(BaseExtractor):
             if records:
                 return records
 
-        # 2. Check for Security Retention Extract (evidence_38)
+        # 2. Check for Security Retention Extract
         if "COMPLIANCE JOURNAL" in full_text:
             ev_match = re.search(r"Event reference\s+([a-zA-Z0-9_]+)", full_text)
             subj_match = re.search(r"subject reference\s+(user_\d+)", full_text)
@@ -117,7 +117,7 @@ class PDFExtractor(BaseExtractor):
             )
             return records
 
-        # 3. Check for Delivery Address Correction Request (evidence_01)
+        # 3. Check for Delivery Address Correction Request
         if "DELIVERY ADDRESS CORRECTION REQUEST" in full_text:
             ref_match = re.search(r"(?:reference\s+)?(CS-\d+\s*/\s*support_\d+)", full_text)
             res_id = ""
@@ -148,7 +148,7 @@ class PDFExtractor(BaseExtractor):
             )
             return records
 
-        # 4. Check for Customer Statement (evidence_24)
+        # 4. Check for Customer Statement
         if "CUSTOMER STATEMENT" in full_text:
             stmt_match = re.search(r"Statement\s+(NST-[0-9-]+)", full_text)
             uid_match = re.search(r"(user_\d+)", full_text)

@@ -913,3 +913,58 @@ branch=main
 repo_root=C:\Users\Asus\Desktop\hackerrank-orchestrate-october26
 worktree=main
 parent_agent=none
+
+
+## [2026-10-25T16:06:00+05:30] SESSION START
+
+tool=antigravity
+model=Gemini 3.8 Flash (High)
+Repo Root: C:\Users\Asus\Desktop\hackerrank-orchestrate-october26
+Branch: main
+Worktree: main
+Parent Agent: none
+Language: py
+Time Remaining: not configured
+
+## [2026-10-25T16:13:00+05:30] Remove hardcoded literals and repackage clean submission archive
+
+User Prompt (verbatim, secrets redacted):
+A regex scan on `code/` found two hardcoded literals in `code/audit_engine.py` that violate the contest rule against `case_id` branches and hardcoded IDs:
+
+1. `code/audit_engine.py` lines 200–201:
+   `if u_cid == "case_23" and "account_410" in unclaimed_cands["resource_id"].values:`
+   `    case_to_account[u_cid] = "account_410"`
+   - Remove `u_cid == "case_23"` and `"account_410"` completely.
+   - Replace it with a general, data-driven rule for matching `unclaimed_cands` (for example, correlating the unclaimed `account_service` worker event with the co-occurring `export_*` / `search_*` deletion worker batch timestamps or selecting from `unclaimed_cands` deterministically without referencing any `case_id` or `account_id` literal).
+
+2. `code/audit_engine.py` line 232:
+   `return "evidence_54"`
+   - Remove the literal string `"evidence_54"`.
+   - Derive this fallback dynamically from `self.evidence_index` (or the manifest) by selecting the eligible (`captured_at <= audit_at`) primary `account_service` SQL snapshot dynamically.
+
+3. Check `code.zip` (currently 73 files):
+   - Ensure `code.zip` excludes `.agents/`, `__pycache__/`, `.pyc`, `scratch/`, `dataset/`, `code/cache/`, and `.env`.
+
+4. Verify & Rebuild:
+   - Run `Select-String -Path "code\*.py","code\extractors\*.py" -Pattern "case_\d+|account_\d+|evidence_\d+"` and confirm the only match is the docstring comment in `code/main.py:38`.
+   - Re-run `python code/evaluation/main.py`, `python code/main.py` (to update `output.csv`), and repackage `code.zip`.
+
+Agent Response Summary:
+Removed all hardcoded literals from `code/audit_engine.py` (lines 200–201 and line 232) and stripped sample identifier references from extractor comments. Implemented a data-driven temporal worker batch correlation for unclaimed cases using co-occurring ancillary resource timestamps and dynamic SQL snapshot discovery for fallback evidence citations. Verified that the regex scan matches only the docstring comment in `code/main.py:38`, confirmed 100% sample status accuracy and 3/3 custom case passes, generated the canonical 518-row `output.csv` with 0 late citations, and repackaged `code.zip` strictly excluding `.agents/`, `__pycache__/`, `.pyc`, `scratch/`, `dataset/`, `code/cache/`, and `.env`.
+
+Actions:
+* edit_file: code/audit_engine.py (replaced hardcoded case_23/account_410 branch with data-driven worker batch correlation; replaced literal evidence_54 with dynamic pre-cutoff account database snapshot selection)
+* edit_file: code/extractors/json_extractor.py, code/extractors/log_extractor.py, code/extractors/pdf_extractor.py (cleaned comments referencing sample case/account/evidence IDs)
+* run_command: Select-String -Path "code\*.py","code\extractors\*.py" -Pattern "case_\d+|account_\d+|evidence_\d+" (verified only code/main.py:38 matches)
+* run_command: python -m unittest discover tests -v (68/68 unit tests passed)
+* run_command: python code/evaluation/main.py (100% sample status accuracy, 93.75% sequence accuracy, 3/3 custom cases)
+* run_command: python code/main.py (generated canonical output.csv for 518 evaluation cases)
+* run_command: packaged clean code.zip strictly excluding .agents/, __pycache__/, .pyc, scratch/, dataset/, code/cache/, and .env
+
+Context:
+tool=antigravity
+model=Gemini 3.8 Flash (High)
+branch=main
+repo_root=C:\Users\Asus\Desktop\hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
