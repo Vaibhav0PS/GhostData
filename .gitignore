@@ -18,6 +18,8 @@ ENV/
 .pytest_cache/
 code/cache/
 scratch/
+.runtime-deps/
+evaluation/run_*.json
 
 # IDE
 .idea/

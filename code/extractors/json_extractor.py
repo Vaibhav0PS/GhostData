@@ -208,7 +208,7 @@ class JSONExtractor(BaseExtractor):
         email_hash = record_dict.get("email_hash") or doc_dict.get("email_hash")
         email_hash = str(email_hash).strip().lower() if email_hash else None
 
-        retention_until = record_dict.get("retention_until")
+        retention_until = record_dict.get("retention_until") or record_dict.get("retained_until")
         retention_until = str(retention_until).strip() if retention_until else None
 
         # Determine observed state

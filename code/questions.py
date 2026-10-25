@@ -1,16 +1,27 @@
 """TypeSafe Jev question definitions for request classification."""
 
 from typing import Dict
-from typesafe_sdk import Choice
+from typesafe_sdk import Choice, Noul
+
+AUTHORIZATION_INSTRUCTIONS = 'Does the person authorize deleting their account or personal data, or ask to verify or finish a previous deletion?'
+AUTHORIZATION_CRITERIA = {
+    'true': 'The person requests deletion, removal of remaining personal copies, or an audit/confirmation of a previous deletion. They may also permit required records to remain.',
+    'false': 'The person only asks how deletion works, discusses a hypothetical deletion, explicitly refuses deletion, or requests access, export, correction, or marketing opt-out while keeping their account.'
+}
+
+def build_authorization_question() -> Noul:
+    return Noul(instructions=AUTHORIZATION_INSTRUCTIONS, criteria=AUTHORIZATION_CRITERIA)
 
 REQUEST_INTENT_INSTRUCTIONS: str = (
-    "What is the primary action requested by the user regarding their personal account and data?"
+    "Does this message authorize deletion of the person's account or personal data, "
+    "including checking or completing an earlier deletion? If not, which action does it request?"
 )
 
 REQUEST_INTENT_CRITERIA: Dict[str, str] = {
     "DELETION": (
         "The user explicitly asks to erase, delete, purge, or permanently remove their account "
-        "or personal data (Right to be Forgotten / Article 17 GDPR / CCPA deletion)."
+        "or personal data, or asks to verify/finish a prior deletion. Deletion remains authorized "
+        "when the message also asks to stop marketing or retain permitted security records."
     ),
     "ACCESS": (
         "The user asks for a copy of their personal data or an explanation of what personal data "
@@ -33,7 +44,8 @@ REQUEST_INTENT_CRITERIA: Dict[str, str] = {
         "asks not to close or delete the account."
     ),
     "OTHER": (
-        "Any other non-deletion request or inquiry."
+        "An informational question about how deletion works, a hypothetical request, an explicit "
+        "instruction not to delete, or another message that does not authorize deletion."
     ),
 }
 

@@ -80,19 +80,18 @@ class SQLExtractor(BaseExtractor):
             for table in tables:
                 # Infer database role per table if evident
                 db_role = header_topo
-                if not db_role:
-                    if "primary" in table:
-                        db_role = "primary"
-                    elif "failover_replica" in table:
-                        db_role = "failover_replica"
-                    elif "read_replica" in table:
-                        db_role = "read_replica"
-                    elif "replica" in table:
-                        db_role = "replica"
-                    elif "reporting" in table:
-                        db_role = "reporting_replica"
-                    else:
-                        db_role = "standalone"
+                if "primary" in table:
+                    db_role = "primary"
+                elif "failover_replica" in table:
+                    db_role = "failover_replica"
+                elif "read_replica" in table:
+                    db_role = "read_replica"
+                elif "replica" in table:
+                    db_role = "replica"
+                elif "reporting" in table:
+                    db_role = "reporting_replica"
+                else:
+                    db_role = header_topo or "primary"
 
                 # Query columns
                 cur.execute(f"PRAGMA table_info({table})")
@@ -197,7 +196,7 @@ class SQLExtractor(BaseExtractor):
         email_hash = row.get("email_hash")
         email_hash = str(email_hash).strip().lower() if email_hash else None
 
-        retention_until = row.get("retention_until")
+        retention_until = row.get("retention_until") or row.get("retained_until")
         retention_until = str(retention_until).strip() if retention_until else None
 
         # Determine observed state
@@ -236,7 +235,7 @@ class SQLExtractor(BaseExtractor):
                 observed_state = "PRESENT"
 
         row_ts = row.get("updated_at") or row.get("indexed_at")
-        effective_snapshot_ts = str(row_ts).strip() if row_ts else snapshot_captured_at
+        effective_snapshot_ts = snapshot_captured_at
 
         return EvidenceRecord(
             file_id=file_id,
@@ -303,7 +302,7 @@ class SQLExtractor(BaseExtractor):
         email_hash = inner_json.get("email_hash") or doc.get("email_hash")
         email_hash = str(email_hash).strip().lower() if email_hash else None
 
-        retention_until = inner_json.get("retention_until")
+        retention_until = inner_json.get("retention_until") or inner_json.get("retained_until")
         retention_until = str(retention_until).strip() if retention_until else None
 
         observed_state = "PRESENT"
@@ -322,7 +321,7 @@ class SQLExtractor(BaseExtractor):
                 observed_state = "REDACTED"
 
         updated_at = outer_row.get("updated_at")
-        effective_ts = str(updated_at).strip() if updated_at else snapshot_captured_at
+        effective_ts = snapshot_captured_at
 
         return EvidenceRecord(
             file_id=file_id,

@@ -110,6 +110,26 @@ class EvidenceRecord:
             inner_snapshot_at=self.snapshot_captured_at,
         )
 
+    def contains_direct_identifiers(self, include_subject: bool = False) -> bool:
+        """Inspect actual retained fields, not lookup selectors on absent reads."""
+        if self.observed_state == 'ABSENT':
+            return False
+        empty = (None, '', 'null', 'None', '[REDACTED]', 'REDACTED', 'redacted', '-')
+        fields = {'name', 'full_name', 'display_name', 'customer_name', 'email',
+                  'customer_email', 'requester_email', 'owner_email', 'phone',
+                  'requester_phone', 'owner_phone', 'email_hash', 'address', 'postal_address'}
+        if include_subject:
+            fields |= {'user_id', 'customer_reference', 'subject_reference'}
+        def scan(value):
+            if isinstance(value, dict):
+                return any((k in fields and v not in empty) or scan(v) for k, v in value.items())
+            if isinstance(value, list):
+                return any(scan(v) for v in value)
+            return False
+        direct = False if self.raw_fields.get('_identity_selector_only') else (
+            self.email or self.phone or self.email_hash or (include_subject and self.user_id))
+        return bool(direct or scan(self.raw_fields))
+
     def matches_subject(self, subject: Any) -> bool:
         """Checks whether this evidence record links to the subject identity."""
         if not subject.is_resolved and not subject.emails:

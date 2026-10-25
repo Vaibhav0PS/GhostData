@@ -1,6 +1,8 @@
 """Evaluates the AuditEngine against the 32 ground-truth samples."""
 
 import json
+from itertools import zip_longest
+from collections import Counter
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -12,15 +14,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pandas as pd
 from audit_engine import AuditEngine
+from classifier import RequestClassifier
+from models import ModelClient
 
 
-def evaluate_samples(dataset_dir: str = "dataset") -> Dict[str, Any]:
+def evaluate_samples(dataset_dir: str = "dataset", mode=None) -> Dict[str, Any]:
     """Runs evaluation over sample_deletion_requests.csv vs sample_output.csv."""
     df_samples = pd.read_csv(f"{dataset_dir}/sample_deletion_requests.csv")
     df_gold = pd.read_csv(f"{dataset_dir}/sample_output.csv")
     gold_map = {r["case_id"]: r for _, r in df_gold.iterrows()}
 
-    engine = AuditEngine(dataset_dir=dataset_dir)
+    engine = AuditEngine(dataset_dir=dataset_dir, classifier=RequestClassifier(ModelClient(mode=mode)))
 
     total_cases = len(df_samples)
     status_matches = 0
@@ -28,6 +32,8 @@ def evaluate_samples(dataset_dir: str = "dataset") -> Dict[str, Any]:
     field_matches = 0
     total_fields = 0
     sequence_matches = 0
+    total_gold_steps = 0
+    total_pred_steps = 0
 
     case_reports: List[Dict[str, Any]] = []
 
@@ -57,24 +63,17 @@ def evaluate_samples(dataset_dir: str = "dataset") -> Dict[str, Any]:
         ]
 
         # Field-level and sequence checks
-        seq_correct = False
-        if len(pred.steps) == len(gold_steps):
-            seq_correct = True
-            for p_step, g_step in zip(pred_steps_dicts, gold_steps):
-                for k in ["phase", "system_id", "resource_id", "operation", "state"]:
-                    total_fields += 1
-                    if p_step.get(k) == g_step.get(k):
-                        field_matches += 1
-                    else:
-                        seq_correct = False
-                # Check evidence_id
-                total_fields += 1
-                if p_step.get("evidence_id") == g_step.get("evidence_id"):
-                    field_matches += 1
-                else:
-                    seq_correct = False
-        else:
-            total_fields += len(gold_steps) * 6
+        seq_correct = pred_steps_dicts == gold_steps
+        # Every position is scored, including matching prefixes of unequal arrays.
+        fields = ['step_no','phase','system_id','resource_id','operation','state','evidence_id']
+        for p_step, g_step in zip_longest(pred_steps_dicts, gold_steps, fillvalue={}):
+            total_fields += len(fields)
+            field_matches += sum(k in p_step and k in g_step and p_step[k]==g_step[k] for k in fields)
+        canonical = lambda s: tuple((k,s[k]) for k in fields if k!='step_no')
+        pc, gc = Counter(map(canonical,pred_steps_dicts)), Counter(map(canonical,gold_steps))
+        step_matches += sum((pc & gc).values())
+        total_gold_steps += len(gold_steps)
+        total_pred_steps += len(pred_steps_dicts)
 
         if seq_correct:
             sequence_matches += 1
@@ -87,6 +86,9 @@ def evaluate_samples(dataset_dir: str = "dataset") -> Dict[str, Any]:
             "pred_steps_count": len(pred.steps),
             "gold_steps_count": len(gold_steps),
             "sequence_correct": seq_correct,
+            'unresolved': pred.unresolved,
+            'missing_steps': [dict(x) for x in (gc-pc).elements()],
+            'extra_steps': [dict(x) for x in (pc-gc).elements()],
         })
 
     status_acc = status_matches / total_cases * 100.0
@@ -115,6 +117,10 @@ def evaluate_samples(dataset_dir: str = "dataset") -> Dict[str, Any]:
         "field_matches": field_matches,
         "total_fields": total_fields,
         "field_accuracy": field_acc,
+        'step_matches':step_matches, 'total_gold_steps':total_gold_steps,
+        'total_pred_steps':total_pred_steps,
+        'step_precision':step_matches/max(total_pred_steps,1)*100,
+        'step_recall':step_matches/max(total_gold_steps,1)*100,
         "case_reports": case_reports,
     }
 

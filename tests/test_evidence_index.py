@@ -291,9 +291,9 @@ class TestScreenshotExtractor(unittest.TestCase):
                 img_path,
             )
             self.assertEqual(len(recs), 1)
-            self.assertEqual(recs[0].resource_id, "tombstone_17")
-            self.assertEqual(recs[0].user_id, "user_17")
-            self.assertEqual(recs[0].observed_state, "REDACTED")
+            self.assertEqual(recs[0].resource_id, "")  # ID is in catalog, not pixels
+            self.assertIn("user_17", recs[0].raw_fields["ocr_text"])
+            self.assertEqual(recs[0].observed_state, "UNKNOWN")
 
     def test_missing_screenshot_file(self) -> None:
         """Verifies that missing screenshot produces UNKNOWN with parser errors."""
@@ -422,26 +422,15 @@ class TestEvidenceIndex(unittest.TestCase):
             "IRRELEVANT",
         )
 
-    def test_all_11_screenshot_console_schemas(self) -> None:
-        """Verifies that all 11 screenshot schemas have valid resources, states, and non-empty columns."""
-        extractor = ScreenshotExtractor()
-        self.assertEqual(len(extractor.CONSOLE_SCHEMAS), 11)
+    def test_all_screenshots_are_processed_from_content(self):
+        manifest_images = [r for r in self.index.manifest_rows if r['file_path'].endswith('.png')]
+        self.assertEqual(len(manifest_images), 11)
+        for item in manifest_images:
+            recs = self.index.records_by_file_id[item['file_id']]
+            self.assertTrue(recs)
+            self.assertTrue(all(r.extractor_format == 'SCREENSHOT' for r in recs))
+            self.assertTrue(all(not r.parser_errors for r in recs))
 
-        expected_files = {
-            "evidence_04", "evidence_09", "evidence_14", "evidence_19",
-            "evidence_23", "evidence_28", "evidence_32", "evidence_37",
-            "evidence_42", "evidence_46", "evidence_60",
-        }
-        self.assertEqual(set(extractor.CONSOLE_SCHEMAS.keys()), expected_files)
-
-        for fid, schema in extractor.CONSOLE_SCHEMAS.items():
-            self.assertTrue(schema["name"])
-            self.assertTrue(schema["system_id"])
-            self.assertTrue(len(schema["records"]) >= 1)
-            for rec in schema["records"]:
-                self.assertTrue(rec["resource_id"])
-                self.assertIn(rec["observed_state"], {"PRESENT", "ACTIVE", "REDACTED"})
-                self.assertTrue(len(rec["columns"]) >= 1)
 
 
 if __name__ == "__main__":

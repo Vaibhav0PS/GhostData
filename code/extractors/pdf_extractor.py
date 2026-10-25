@@ -66,11 +66,14 @@ class PDFExtractor(BaseExtractor):
                         manifest_captured_at=captured_at,
                         snapshot_captured_at=captured_at,
                         system_id="legal_service",
-                        resource_id=f"legal_record_{order_id.lower()}",
+                        # A retention register states policy obligations; it is not
+                        # proof that the underlying order record still exists.
+                        resource_id="",
                         observed_state="PRESENT",
                         user_id=user_id,
                         retention_until=retain_until,
                         raw_fields={
+                            'policy_context_only': True,
                             "order_id": order_id,
                             "category": category,
                             "invoice_date": inv_date,
@@ -90,7 +93,7 @@ class PDFExtractor(BaseExtractor):
             rec_match = re.search(r"recorded\s+([0-9a-zA-Z\s:]+UTC)", full_text)
             retain_match = re.search(r"retain until\s+([0-9a-zA-Z\s:]+UTC)", full_text)
 
-            res_id = ev_match.group(1).strip() if ev_match else "audit_record_003"
+            res_id = ev_match.group(1).strip() if ev_match else ""
             uid = subj_match.group(1).strip() if subj_match else None
             rec_ts = rec_match.group(1).strip() if rec_match else captured_at
             ret_until = retain_match.group(1).strip() if retain_match else None
@@ -117,7 +120,7 @@ class PDFExtractor(BaseExtractor):
         # 3. Check for Delivery Address Correction Request (evidence_01)
         if "DELIVERY ADDRESS CORRECTION REQUEST" in full_text:
             ref_match = re.search(r"(?:reference\s+)?(CS-\d+\s*/\s*support_\d+)", full_text)
-            res_id = "support_001"
+            res_id = ""
             if ref_match and "support_" in ref_match.group(1):
                 res_match = re.search(r"(support_\d+)", ref_match.group(1))
                 if res_match:
@@ -188,7 +191,7 @@ class PDFExtractor(BaseExtractor):
                 manifest_captured_at=captured_at,
                 snapshot_captured_at=captured_at,
                 system_id=origin,
-                resource_id=res_match.group(1) if res_match else f"doc_{file_id}",
+                resource_id=res_match.group(1) if res_match else "",
                 observed_state="PRESENT",
                 user_id=uid_match.group(1) if uid_match else None,
                 email=email_match.group(1) if email_match else None,

@@ -50,8 +50,7 @@ def run_smoke_test() -> int:
         print("=" * 65)
         return 1
 
-    masked_prefix = api_key[:4] + "..." if len(api_key) > 4 else "..."
-    print(f"[1/4] Found TYPESAFE_API_KEY in environment ({masked_prefix}).")
+    print("[1/4] TYPESAFE_API_KEY is configured (value not displayed).")
 
     # 2. Import SDK
     try:
@@ -136,7 +135,7 @@ def run_smoke_test() -> int:
     in_tokens = getattr(response.usage, "input_tokens", None)
     out_tokens = getattr(response.usage, "output_tokens", None)
     try:
-        req_id = response.request_id
+        req_id = getattr(response, '_request_id', None) or 'not exposed by SDK'
     except Exception:
         req_id = "N/A"
     model_name = getattr(response, "model", None) or "unknown"
@@ -144,7 +143,7 @@ def run_smoke_test() -> int:
     print("=" * 65)
     print("LIVE SMOKE TEST RESULT: PASSED")
     print("=" * 65)
-    print(f"  Live Calls Count: 1 (verified HTTP round-trip)")
+    print(f"  Live Calls Count: 1 (SDK response received)")
     print(f"  API Request ID:   {req_id}")
     print(f"  Model Returned:   {model_name}")
     print(f"  Classified Choice:{answer.choice}")
@@ -156,7 +155,7 @@ def run_smoke_test() -> int:
     print(f"  Input Tokens:     {in_tokens}")
     print(f"  Output Tokens:    {out_tokens}")
     print("=" * 65)
-    print("Verification Confirmed: Live TypeSafe Jev API integration is fully operational.")
+    print("The SDK returned a valid typed answer and usage counters.")
     return 0
 
 

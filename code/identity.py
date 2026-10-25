@@ -63,7 +63,7 @@ class IdentityResolver:
         system_activity: Optional[List[Dict[str, str]]] = None,
     ) -> None:
         self.identities_by_user_id: Dict[str, Dict[str, str]] = {}
-        self.current_user_by_email: Dict[str, str] = {}
+        self.current_user_by_email: Dict[str, Set[str]] = {}
         self.audit_log_entries = user_audit_log
         self.system_activity = system_activity or []
 
@@ -73,7 +73,7 @@ class IdentityResolver:
             self.identities_by_user_id[uid] = row
             curr_email = normalize_email(row.get("email"))
             if curr_email:
-                self.current_user_by_email[curr_email] = uid
+                self.current_user_by_email.setdefault(curr_email, set()).add(uid)
 
     def resolve_case(
         self,
@@ -97,7 +97,10 @@ class IdentityResolver:
 
         # 1. Check current identity snapshot
         if norm_req_email in self.current_user_by_email:
-            candidate_user_ids.add(self.current_user_by_email[norm_req_email])
+            for uid in self.current_user_by_email[norm_req_email]:
+                row = self.identities_by_user_id[uid]
+                if row.get('updated_at') and is_eligible(row['updated_at'], audit_at):
+                    candidate_user_ids.add(uid)
 
         # 2. Check historical identity changes at or before audit_at
         eligible_audit_rows: List[Dict[str, str]] = []
@@ -131,7 +134,7 @@ class IdentityResolver:
 
         # Populate current identity fields
         curr_row = self.identities_by_user_id.get(target_uid)
-        if curr_row:
+        if curr_row and curr_row.get('updated_at') and is_eligible(curr_row['updated_at'], audit_at):
             name = curr_row.get("name", "").strip()
             if name:
                 subject.names.add(name)
@@ -184,7 +187,8 @@ class IdentityResolver:
             details = row.get("details", "")
             res_id = row.get("resource_id", "").strip()
             # If details mentions target_uid or any known email
-            if target_uid in details or any(em in details for em in subject.emails if em):
+            identifiers = set(re.findall(r'\buser_[A-Za-z0-9]+\b|[\w.+-]+@[\w.-]+\.[A-Za-z]+', details))
+            if target_uid in identifiers or any(em in identifiers for em in subject.emails if em):
                 if res_id:
                     subject.linked_resource_ids.add(res_id)
 

@@ -47,10 +47,11 @@ class RequestClassifier:
         choice = raw_result.get("choice", "OTHER")
         confidence = float(raw_result.get("confidence", 0.0))
 
-        is_deletion = (choice == "DELETION")
+        authorization = raw_result.get('authorization_probability')
+        is_deletion = (choice == "DELETION") if authorization is None else authorization >= 0.8
         intent = "DELETION" if is_deletion else "NON_DELETION"
 
-        needs_review = confidence < self.CONFIDENCE_THRESHOLD
+        needs_review = confidence < self.CONFIDENCE_THRESHOLD if authorization is None else 0.2 < authorization < 0.8
         reason = f"Classified as {choice} with confidence {confidence:.2f}"
 
         return ClassificationResult(

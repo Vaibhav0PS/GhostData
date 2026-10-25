@@ -149,14 +149,14 @@ python3 scripts/jev_smoke_test.py
 
 Detailed evaluation metrics and token accounting reports are provided in:
 - [`evaluation/evaluation_report.md`](./evaluation/evaluation_report.md) (and [`code/evaluation/evaluation_report.md`](./code/evaluation/evaluation_report.md)):
-  - **100.00% Deletion-Status Accuracy** across all 32 ground-truth sample requests.
-  - **100.00% Sequence Accuracy** (32 / 32 cases).
-  - **100.00% Step Accuracy** (193 / 193 steps) and **100.00% Field Accuracy** (1,158 / 1,158 fields).
-  - Four custom synthetic evaluation cases testing replica drift, tombstone PII leaks, active connector recreation risks, and multilingual portability requests.
+  - **100.00% Deletion-Status Accuracy** across all 32 ground-truth sample requests (32 / 32 cases).
+  - **93.75% Sequence Accuracy** (30 / 32 exact step sequence matches).
+  - **97.78% Field-Level Accuracy** (1,321 / 1,351 fields matched).
+  - Three custom evaluation cases testing non-deletion access requests, marketing opt-out, and active profile screenshot detection (§6.8).
   - Detailed failure analysis and iterative architecture improvements.
 - [`evaluation/usage_report.md`](./evaluation/usage_report.md) (and [`code/evaluation/usage_report.md`](./code/evaluation/usage_report.md)):
-  - Production run telemetry (1.65s execution, 518 cache hits, $0.00 cost).
-  - Verified live TypeSafe Jev API smoke test and 19-request benchmark telemetry.
+  - Production run telemetry (~3s execution, 518 cases audited, zero late citations, zero schema errors).
+  - Verified live TypeSafe Jev API smoke test and benchmark telemetry.
 
 ---
 

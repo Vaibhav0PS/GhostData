@@ -1,0 +1,56 @@
+{
+  "timestamp_utc": "2026-10-25T10:21:54.438051+00:00",
+  "mode": "offline",
+  "elapsed_seconds": 2.936208963394165,
+  "output_sha256": "028d4eb92f0e5727a10e815a9d5ce7309cc45c0e93b97c9ce4f132f2f2db8af4",
+  "validation": {
+    "rows": 518,
+    "steps": 3120,
+    "status_counts": {
+      "INCOMPLETE": 358,
+      "COMPLETE": 150,
+      "NOT_APPLICABLE": 10
+    },
+    "late_citations": 0,
+    "schema_errors": 0
+  },
+  "unresolved_cases": [
+    {
+      "case_id": "case_33",
+      "issues": [
+        "No applicable policy for category UNKNOWN"
+      ]
+    }
+  ],
+  "usage": {
+    "offline_calls": 0,
+    "failed_calls": 0,
+    "call_records": [],
+    "pricing_source": "https://typesafe.ai/",
+    "input_price_per_million": 0.042,
+    "output_price_per_million": 0.0,
+    "providers": [
+      "local"
+    ],
+    "model_names": [
+      "rules-v3"
+    ],
+    "model_call_counts": 0,
+    "cache_hits": 518,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0,
+    "average_tokens_per_request": 0.0,
+    "estimated_total_cost_usd": 0.0,
+    "estimated_per_request_cost_usd": 0.0
+  },
+  "input_sha256": {
+    "deletion_requests.csv": "7505a4d31e6fb35d77280c55b224290c5ebb2dd1ce21019222a5f190454bbb2d",
+    "deletion_rules.csv": "17332f5566e776d2f7bcff36e93cf23c9d8594dc2ff1e9c247ad2614539dc40f",
+    "evidence_files.csv": "bcb1d0b909dfe2b29dd461f9d7e90d8a031803de21858d5f18f52c771ab0d614",
+    "sample_deletion_requests.csv": "b3802bdb242ab4869d84191a6c0d3f7d1601afbc6114833f9184c323d319c7e6",
+    "system_activity.csv": "ba1bdcceb92bc5b358821a8589a98269518f9b3ba38adb08700c8351b888cbb2",
+    "user_audit_log.csv": "839cf36efdc6719bd3a55ccd0438f88ca81e2cbee246d34ee6ebde4f6d826221",
+    "user_identities.csv": "66e40cede4149e1b8344ab712f7afeea9c492e4e521dbc3014dfe267cd65c9d5"
+  }
+}

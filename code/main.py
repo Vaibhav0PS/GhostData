@@ -13,6 +13,9 @@ import os
 import re
 import sys
 import time
+import json
+import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -25,6 +28,10 @@ from audit_engine import AuditEngine, AuditResult
 from classifier import RequestClassifier
 from data_loader import DatasetContext
 from evidence_index import EvidenceIndex
+from models import ModelClient
+from validation import validate_output
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def case_sort_key(case_id: str) -> int:
@@ -34,9 +41,13 @@ def case_sort_key(case_id: str) -> int:
 
 
 def run_pipeline(
-    dataset_dir: str = "dataset",
-    output_path: str = "output.csv",
+    dataset_dir: str = str(ROOT / "dataset"),
+    output_path: str = str(ROOT / "output.csv"),
     verbose: bool = True,
+    mode: str = 'live',
+    use_cache: bool = True,
+    budget_usd: float = 2.0,
+    report_path: str = str(ROOT / 'evaluation/final_run.json'),
 ) -> pd.DataFrame:
     """Executes the end-to-end deletion audit pipeline."""
     start_time = time.time()
@@ -58,7 +69,7 @@ def run_pipeline(
 
     # 3. Initialize intent classifier & audit engine
     print(f"[3/5] Initializing TypeSafe request classifier & audit engine...")
-    classifier = RequestClassifier()
+    classifier = RequestClassifier(ModelClient(mode=mode, use_cache=use_cache, budget_usd=budget_usd))
     engine = AuditEngine(
         dataset_dir=dataset_dir,
         classifier=classifier,
@@ -70,10 +81,13 @@ def run_pipeline(
     results: List[Dict[str, Any]] = []
 
     status_counts = {"COMPLETE": 0, "INCOMPLETE": 0, "NOT_APPLICABLE": 0}
+    unresolved = []
 
     for idx, req_row in enumerate(eval_requests, start=1):
         case_id = req_row["case_id"]
         audit_res = engine.audit_case(req_row)
+        if audit_res.unresolved:
+            unresolved.append({'case_id':case_id,'issues':audit_res.unresolved})
 
         status_counts[audit_res.deletion_status] += 1
         results.append({
@@ -99,7 +113,24 @@ def run_pipeline(
 
     # Ensure exact column schema
     df_out = df_out[["case_id", "deletion_status", "steps_json"]]
-    df_out.to_csv(output_path, index=False)
+    validation = validate_output(df_out.to_dict('records'), eval_requests, ctx.evidence_files,
+                                 ctx.system_activity, ctx.user_audit_log)
+    output = Path(output_path)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_suffix('.tmp.csv')
+    df_out.to_csv(temporary, index=False)
+    temporary.replace(output)
+    report = {
+        'timestamp_utc':datetime.now(timezone.utc).isoformat(), 'mode':mode,
+        'elapsed_seconds':time.time()-start_time, 'output_sha256':hashlib.sha256(output.read_bytes()).hexdigest(),
+        'validation':validation, 'unresolved_cases':unresolved,
+        'usage':classifier.model_client.get_usage_summary(len(eval_requests)),
+        'input_sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in Path(dataset_dir).glob('*.csv')
+                        if p.name not in ('output.csv','sample_output.csv')},
+    }
+    report_file = Path(report_path)
+    report_file.parent.mkdir(parents=True, exist_ok=True)
+    report_file.write_text(json.dumps(report, indent=2), encoding='utf-8')
 
     total_time = time.time() - start_time
     print("=" * 70)
@@ -130,8 +161,12 @@ def run_pipeline(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Northstar Shop Deletion Audit Agent")
-    parser.add_argument("--dataset-dir", default="dataset", help="Path to dataset directory")
-    parser.add_argument("--output", default="output.csv", help="Path to output CSV file")
+    parser.add_argument("--dataset-dir", default=str(ROOT/'dataset'), help="Path to dataset directory")
+    parser.add_argument("--output", default=str(ROOT/'output.csv'), help="Path to output CSV file")
+    parser.add_argument('--mode', choices=['live','offline'], default='live')
+    parser.add_argument('--no-cache', action='store_true', help='Classify every request fresh')
+    parser.add_argument('--budget-usd', type=float, default=2.0)
+    parser.add_argument('--report', default=str(ROOT/'evaluation/final_run.json'))
     parser.add_argument("--quiet", action="store_true", help="Suppress progress logs")
     args = parser.parse_args()
 
@@ -139,4 +174,5 @@ if __name__ == "__main__":
         dataset_dir=args.dataset_dir,
         output_path=args.output,
         verbose=not args.quiet,
+        mode=args.mode, use_cache=not args.no_cache, budget_usd=args.budget_usd, report_path=args.report,
     )

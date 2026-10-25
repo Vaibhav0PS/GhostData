@@ -44,22 +44,23 @@ class TestModelClientAndCache(unittest.TestCase):
         txt = "Please permanently delete the account associated with this email address."
         res1 = self.client.classify_request(txt)
         self.assertEqual(res1["choice"], "DELETION")
-        self.assertEqual(self.client.usage.calls_count, 1)
+        self.assertEqual(self.client.usage.calls_count, 0)
         self.assertEqual(self.client.usage.cache_hits, 0)
 
         # Second call with identical text should hit cache
         res2 = self.client.classify_request(txt)
         self.assertEqual(res2["choice"], "DELETION")
-        self.assertEqual(self.client.usage.calls_count, 1)
+        self.assertEqual(self.client.usage.calls_count, 0)
         self.assertEqual(self.client.usage.cache_hits, 1)
 
     def test_usage_summary(self) -> None:
         txt = "Please erase my profile and account."
         self.client.classify_request(txt)
         summary = self.client.get_usage_summary(total_requests=10)
-        self.assertEqual(summary["model_call_counts"], 1)
-        self.assertTrue(summary["total_tokens"] > 0)
-        self.assertTrue(summary["average_tokens_per_request"] > 0)
+        self.assertEqual(summary["model_call_counts"], 0)
+        self.assertEqual(summary["offline_calls"], 1)
+        self.assertEqual(summary["total_tokens"], 0)
+        self.assertEqual(summary["average_tokens_per_request"], 0)
 
 
 class TestRequestClassifier(unittest.TestCase):

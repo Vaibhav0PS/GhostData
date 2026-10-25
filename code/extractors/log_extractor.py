@@ -58,7 +58,15 @@ class LogExtractor(BaseExtractor):
             if trace_id:
                 # Merge with prior trace context if any
                 prior = active_traces.get(trace_id, {})
+                # Carry identity and storage context, never stale result/row counts
+                # from intermediate cache queries into a completed service read.
+                context_keys = {'lookup_key', 'lookup_value', 'match_key', 'scan_key',
+                                'subject_key', 'subject_ref', 'subject_reference',
+                                'correlation_key', 'identifier', 'user_id', 'customer_reference',
+                                'email', 'phone', 'email_hash', 'service', 'system', 'pool', 'route'}
                 for k, v in prior.items():
+                    if k not in context_keys:
+                        continue
                     if k not in kv or kv[k] in ("null", "None", "", None):
                         kv[k] = v
                 active_traces[trace_id] = kv
@@ -76,7 +84,7 @@ class LogExtractor(BaseExtractor):
             system_id = system_for_resource(resource_id, default=str(system_id or origin))
 
             user_id = kv.get("user_id") or kv.get("customer_reference") or kv.get("subject_ref") or kv.get("subject_reference")
-            lookup_key = kv.get("lookup_key")
+            lookup_key = kv.get("lookup_key") or kv.get('match_key') or kv.get('scan_key')
             lookup_val = kv.get("lookup_value")
             identifier = kv.get("identifier")
             corr_key = str(kv.get("correlation_key") or "").strip().strip('"')
@@ -110,22 +118,32 @@ class LogExtractor(BaseExtractor):
                 email = str(email).strip().lower()
 
             phone = kv.get("phone") or kv.get("requester_phone")
+            for cand in (lookup_key, lookup_val, identifier, corr_key, subj_key, kv.get('matched_value')):
+                if not phone and cand and re.fullmatch(r'\+?[\d ()-]{8,}', str(cand)):
+                    phone = str(cand)
             if phone in ("null", "None", ""):
                 phone = None
 
             corr_key = str(kv.get("correlation_key") or "").strip().strip('"')
             email_hash = kv.get("email_hash")
-            if not email_hash and len(corr_key) == 64 and all(c in "0123456789abcdefABCDEF" for c in corr_key):
-                email_hash = corr_key.lower()
+            for cand in (corr_key, lookup_key, lookup_val, subj_key):
+                if not email_hash and cand and re.fullmatch(r'[a-fA-F0-9]{64}', str(cand)):
+                    email_hash = str(cand).lower()
             if email_hash in ("null", "None", ""):
                 email_hash = None
 
             observed_state = self._determine_state(resource_id, kv)
             if observed_state == "UNKNOWN":
+                if 'marker_found' in kv:
+                    # A marker check alone says nothing about the actual record state.
+                    continue
                 if not any(k in event_name for k in ("lookup", "query", "read", "scan", "check")):
                     continue
 
             effective_ts = event_ts or captured_at
+            # Lookup selectors link a readback to the subject; they are not stored PII.
+            if observed_state in ('ANONYMIZED', 'REDACTED'):
+                kv['_identity_selector_only'] = True
 
             records.append(
                 EvidenceRecord(
@@ -227,7 +245,7 @@ class LogExtractor(BaseExtractor):
 
         # Account tombstones
         if resource_id.startswith("tombstone_"):
-            return "REDACTED"
+            return 'PRESENT' if any(kv.get(k) not in (None, '', 'null', 'None', '[REDACTED]') for k in ('name', 'full_name', 'email', 'phone', 'email_hash')) else "REDACTED"
 
         # Direct PII scan detection in messages/attachments/analytics
         if any(k in event for k in ("message_pii_scan", "attachment_pii_scan", "analytics_identity_scan")):
@@ -277,6 +295,11 @@ class LogExtractor(BaseExtractor):
             v = m.group(3) if m.group(3) is not None else m.group(4)
             kv[k] = v
 
+        # RFC5424 and pipe-delimited exports put trace IDs in the envelope.
+        trace_match = re.search(r'\btr-[A-Za-z0-9]+\b', rest)
+        if trace_match:
+            kv.setdefault('trace_id', trace_match.group())
+
         # Syslog pipes: "2026-07-03T07:51:32Z | DEBUG | security_service | tr-5156005 | audit_record_read_completed | ..."
         if "|" in rest:
             parts = [p.strip() for p in rest.split("|")]
@@ -285,7 +308,7 @@ class LogExtractor(BaseExtractor):
                     k = m.group(1)
                     v = m.group(3) if m.group(3) is not None else m.group(4)
                     kv[k] = v
-                if len(p.split()) == 1 and "=" not in p and p not in ("DEBUG", "INFO", "WARN", "ERROR"):
-                    kv.setdefault("event", p)
+                if re.search(r'_(?:started|completed|scan|read|check)$', p) and '=' not in p:
+                    kv.setdefault('event', p)
 
         return ts, kv if kv else None

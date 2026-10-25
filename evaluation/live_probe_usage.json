@@ -1,0 +1,71 @@
+{
+  "offline_calls": 0,
+  "failed_calls": 0,
+  "call_records": [
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 724,
+      "output_tokens": 94,
+      "request_id": "req_01a17254f7bd7f40bb13260382624e66"
+    },
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 729,
+      "output_tokens": 94,
+      "request_id": "req_01a17254f8e67052ab159342349e2b27"
+    },
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 723,
+      "output_tokens": 94,
+      "request_id": "req_01a17254fa1b748a97019e524c4ea970"
+    },
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 723,
+      "output_tokens": 92,
+      "request_id": "req_01a17254fb487c2b85333f35270df343"
+    },
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 728,
+      "output_tokens": 94,
+      "request_id": "req_01a17254fc907daa8c10c88b88e3c316"
+    },
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 726,
+      "output_tokens": 92,
+      "request_id": "req_01a17254fdb87d30b3b11c1bddc1eb31"
+    },
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 730,
+      "output_tokens": 92,
+      "request_id": "req_01a17254fecb70e69883ab45e0072fb5"
+    },
+    {
+      "model": "jev-1.14.0",
+      "input_tokens": 730,
+      "output_tokens": 94,
+      "request_id": "req_01a172550081790b8cdeca1e998efd6a"
+    }
+  ],
+  "pricing_source": "https://typesafe.ai/",
+  "input_price_per_million": 0.042,
+  "output_price_per_million": 0.0,
+  "providers": [
+    "TypeSafe"
+  ],
+  "model_names": [
+    "jev-1.14.0"
+  ],
+  "model_call_counts": 8,
+  "cache_hits": 0,
+  "input_tokens": 5813,
+  "output_tokens": 746,
+  "total_tokens": 6559,
+  "average_tokens_per_request": 819.88,
+  "estimated_total_cost_usd": 0.000244146,
+  "estimated_per_request_cost_usd": 3.051825e-05
+}
