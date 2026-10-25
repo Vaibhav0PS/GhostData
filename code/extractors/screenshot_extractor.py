@@ -407,6 +407,18 @@ class ScreenshotExtractor(BaseExtractor):
             res_id = item["resource_id"]
             sys_id = schema.get("system_id") or system_for_resource(res_id, default=origin)
 
+            columns = item.get("columns", {})
+            direct_id = str(columns.get("direct_identifiers", "")).strip().upper()
+            observed_state = item["observed_state"]
+            email = item.get("email")
+            phone = item.get("phone")
+            user_id = item.get("user_id")
+
+            if direct_id in ("NONE", "REDACTED", "-"):
+                observed_state = "REDACTED"
+                email = None
+                phone = None
+
             records.append(
                 EvidenceRecord(
                     file_id=file_id,
@@ -417,12 +429,12 @@ class ScreenshotExtractor(BaseExtractor):
                     snapshot_captured_at=captured_at,
                     system_id=sys_id,
                     resource_id=res_id,
-                    observed_state=item["observed_state"],
-                    user_id=item.get("user_id"),
-                    email=item.get("email"),
-                    phone=item.get("phone"),
-                    raw_fields=item["columns"],
-                    details=f"Dashboard screenshot {schema['name']}: verified columns {list(item['columns'].keys())}",
+                    observed_state=observed_state,
+                    user_id=user_id,
+                    email=email,
+                    phone=phone,
+                    raw_fields=columns,
+                    details=f"Dashboard screenshot {schema['name']}: verified columns {list(columns.keys())}",
                 )
             )
 

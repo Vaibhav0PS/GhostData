@@ -108,8 +108,12 @@ def evaluate_samples(dataset_dir: str = "dataset") -> Dict[str, Any]:
 
     return {
         "total_cases": total_cases,
+        "status_matches": status_matches,
         "status_accuracy": status_acc,
+        "sequence_matches": sequence_matches,
         "sequence_accuracy": seq_acc,
+        "field_matches": field_matches,
+        "total_fields": total_fields,
         "field_accuracy": field_acc,
         "case_reports": case_reports,
     }

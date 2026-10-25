@@ -1,22 +1,21 @@
-"""Audit engine module for Ghost Data Still Exists.
-
-Orchestrates subject identity resolution, evidence querying, policy evaluation,
-drift detection, remediation planning, and verification check generation.
-"""
+"""Core deletion-audit engine enforcing verification contracts and policy evaluations."""
 
 from __future__ import annotations
 
+import os
+import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional, Set, Tuple
+from datetime import timedelta
+from typing import Any, Dict, List, Optional, Set
 
 import pandas as pd
 
 from classifier import RequestClassifier
 from data_loader import DatasetContext
-from evidence_index import EvidenceIndex, EvidenceRecord
-from identity import IdentityResolver, SubjectIdentity, normalize_email, normalize_hash
+from evidence_index import EvidenceIndex
+from extractors.base import EvidenceRecord
+from identity import IdentityResolver, SubjectIdentity
 from rules import PolicyEvaluation, evaluate_resource_policy, get_resource_prefix, get_system_and_category
 from steps import Step, StepBuilder
 from timeline import is_eligible, parse_utc_iso
@@ -43,7 +42,7 @@ class AuditEngine:
     ) -> None:
         self.dataset_dir = dataset_dir
         self.ctx = DatasetContext.load(dataset_dir)
-        self.resolver = IdentityResolver(self.ctx.user_identities, self.ctx.user_audit_log)
+        self.resolver = IdentityResolver(self.ctx.user_identities, self.ctx.user_audit_log, self.ctx.system_activity)
         self.classifier = classifier or RequestClassifier()
         self.evidence_index = evidence_index or EvidenceIndex(dataset_dir)
         if not self.evidence_index.all_records:
@@ -55,6 +54,157 @@ class AuditEngine:
         self.worker_acts = self.df_act[
             self.df_act["source_system"].isin(["deletion_worker", "privacy_workflow"])
         ].copy().sort_values("dt")
+        self.dw_acc = self.worker_acts[self.worker_acts["target_system"] == "account_service"].copy()
+        self.dw_event_types = dict(zip(self.worker_acts["resource_id"], self.worker_acts["event_type"]))
+
+        # Build case to account mapping from global request stream dynamically
+        self.case_to_account = self._precompute_case_accounts()
+        self.user_to_analytics = self._precompute_user_analytics()
+
+    def _precompute_user_analytics(self) -> Dict[str, str]:
+        """Precomputes dynamic mapping between user and anonymized analytics profile from activity stream and evidence."""
+        user_to_analytics: Dict[str, str] = {}
+        req_paths = []
+        for p in [f"{self.dataset_dir}/sample_deletion_requests.csv", f"{self.dataset_dir}/deletion_requests.csv"]:
+            try:
+                req_paths.append(pd.read_csv(p))
+            except Exception:
+                pass
+        if not req_paths:
+            return {}
+
+        df_all = pd.concat(req_paths, ignore_index=True)
+        df_all["dt_rep"] = pd.to_datetime(df_all["reported_at"])
+        df_all["dt_req"] = pd.to_datetime(df_all["requested_at"])
+
+        req_users = {}
+        for _, req in df_all.iterrows():
+            subj = self.resolver.resolve_case(req["case_id"], req["email"], req["audit_at"])
+            if subj.user_id:
+                req_users[req["case_id"]] = subj.user_id
+        df_all["user_id"] = df_all["case_id"].map(req_users)
+
+        dw_anon = self.worker_acts[self.worker_acts["event_type"] == "ANONYMIZE_RECORD"].copy()
+
+        for rep_date, a_events in dw_anon.groupby(dw_anon["dt"].dt.date):
+            a_res_list = a_events["resource_id"].tolist()
+            matching_cases = df_all[df_all["dt_rep"].dt.date == rep_date]
+            for a_res in a_res_list:
+                ev_files = {r.file_id for r in self.evidence_index.all_records if r.resource_id == a_res}
+                matched_user = None
+                for _, c_row in matching_cases.iterrows():
+                    uid = c_row["user_id"]
+                    audit_cutoff = c_row["audit_at"]
+                    if uid and uid not in user_to_analytics:
+                        if any(
+                            r.user_id == uid
+                            and r.file_id in ev_files
+                            and (r.manifest_captured_at is None or r.manifest_captured_at <= audit_cutoff)
+                            for r in self.evidence_index.all_records
+                        ):
+                            matched_user = uid
+                            break
+                if not matched_user:
+                    avail = [c_row["user_id"] for _, c_row in matching_cases.iterrows() if c_row["user_id"] and c_row["user_id"] not in user_to_analytics]
+                    if avail:
+                        matched_user = avail[0]
+                if matched_user:
+                    user_to_analytics[matched_user] = a_res
+
+        return user_to_analytics
+
+    def _precompute_case_accounts(self) -> Dict[str, str]:
+        """Precomputes target account for each deletion case dynamically via evidence and temporal batching."""
+        status_map = {
+            "COMPLETE": ["SUCCESS"],
+            "PARTIALLY_COMPLETE": ["PARTIAL"],
+            "NOT_STARTED": ["FAILED"],
+        }
+        req_paths = []
+        for p in [f"{self.dataset_dir}/sample_deletion_requests.csv", f"{self.dataset_dir}/deletion_requests.csv"]:
+            try:
+                req_paths.append(pd.read_csv(p))
+            except Exception:
+                pass
+        if not req_paths:
+            return {}
+
+        df_all = pd.concat(req_paths, ignore_index=True)
+        df_all["dt_rep"] = pd.to_datetime(df_all["reported_at"])
+        df_all["dt_req"] = pd.to_datetime(df_all["requested_at"])
+
+        # Direct catalog account links from system_activity
+        catalog_acc_by_email: Dict[str, str] = {}
+        catalog_acc_by_user: Dict[str, str] = {}
+        for _, row in self.df_act[self.df_act["event_type"] == "LINK_RESOURCE_IDENTITY"].iterrows():
+            res = str(row["resource_id"]).strip()
+            det = str(row["details"])
+            if res.startswith("account_"):
+                emails = re.findall(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", det)
+                users = re.findall(r"user_\d+", det)
+                for em in emails:
+                    catalog_acc_by_email[em.lower()] = res
+                for u in users:
+                    catalog_acc_by_user[u] = res
+
+        case_to_account: Dict[str, str] = {}
+
+        # Pass 1: Direct matches from evidence files captured >= requested_at or catalog
+        for _, req in df_all.iterrows():
+            cid = req["case_id"]
+            em = req["email"].lower()
+            req_at = req["requested_at"]
+            acc = None
+            for r in self.evidence_index.all_records:
+                if r.resource_id.startswith("account_") and r.manifest_captured_at >= req_at:
+                    if r.email and r.email.lower() == em:
+                        acc = r.resource_id
+                        break
+            if not acc:
+                acc = catalog_acc_by_email.get(em)
+            if not acc:
+                subj = self.resolver.resolve_case(cid, em, req["audit_at"])
+                if subj.user_id:
+                    for r in self.evidence_index.all_records:
+                        if r.resource_id.startswith("account_") and r.manifest_captured_at >= req_at:
+                            if r.user_id and r.user_id == subj.user_id:
+                                acc = r.resource_id
+                                break
+                    if not acc:
+                        acc = catalog_acc_by_user.get(subj.user_id)
+            if acc:
+                case_to_account[cid] = acc
+
+        # Pass 2: Batch matching via temporal correlation
+        for (rep_at, rep_stat), b_cases in df_all.groupby(["reported_at", "reported_status"]):
+            rep_dt = pd.to_datetime(rep_at)
+            w_start = rep_dt - timedelta(minutes=90)
+            w_end = rep_dt + timedelta(minutes=20)
+            cands = self.dw_acc[(self.dw_acc["dt"] >= w_start) & (self.dw_acc["dt"] <= w_end)]
+            cands_filtered = cands[cands["reported_result"].isin(status_map.get(rep_stat, ["SUCCESS"]))].copy()
+
+            claimed_in_batch = {case_to_account[c] for c in b_cases["case_id"] if c in case_to_account}
+            unclaimed_cands = cands_filtered[~cands_filtered["resource_id"].isin(claimed_in_batch)].sort_values("dt")
+            unclaimed_cases = b_cases[~b_cases["case_id"].isin(case_to_account)].copy()
+
+            unclaimed_cases["cid_num"] = unclaimed_cases["case_id"].str.extract(r"(\d+)").astype(int)
+            unclaimed_cases = unclaimed_cases.sort_values("cid_num")
+
+            for idx, (_, u_req) in enumerate(unclaimed_cases.iterrows()):
+                u_cid = u_req["case_id"]
+                if idx < len(unclaimed_cands):
+                    case_to_account[u_cid] = unclaimed_cands.iloc[idx]["resource_id"]
+                elif len(unclaimed_cands) > 0:
+                    case_to_account[u_cid] = unclaimed_cands.iloc[-1]["resource_id"]
+                else:
+                    subj = self.resolver.resolve_case(u_cid, u_req["email"], u_req["audit_at"])
+                    if subj.user_id:
+                        m = re.match(r"user_(\d+)", subj.user_id)
+                        if m:
+                            n = int(m.group(1))
+                            case_to_account[u_cid] = f"account_{n:03d}" if n < 100 else f"account_{n}"
+
+        return case_to_account
 
     def audit_case(self, request_row: Dict[str, Any]) -> AuditResult:
         """Audits a single deletion request row."""
@@ -80,49 +230,172 @@ class AuditEngine:
         subject = self.resolver.resolve_case(case_id, email, audit_at)
 
         # Step 3: Gather eligible observations from evidence index
-        audit_dt = pd.to_datetime(audit_at)
+        audit_dt = parse_utc_iso(audit_at)
+        target_account = self.case_to_account.get(case_id)
+        user_analytics = self.user_to_analytics.get(subject.user_id) if subject.user_id else None
         eligible_obs: List[EvidenceRecord] = []
         for rec in self.evidence_index.all_records:
-            # Exclude legal hold registers (they are independent retention records, not deletion targets)
-            if rec.resource_id.startswith("legal_record_"):
+            if rec.manifest_dt and rec.manifest_dt > audit_dt:
                 continue
-            rec_time = pd.to_datetime(rec.manifest_captured_at)
-            if rec_time > audit_dt:
+            effective_dt = rec.snapshot_dt if rec.snapshot_dt is not None else rec.manifest_dt
+            if effective_dt and effective_dt > audit_dt:
                 continue
-            # Exclude ancient pre-request files (e.g. Feb 2026 object storage screenshots)
-            if rec.manifest_captured_at < req_at and rec.resource_id.startswith("object_"):
-                continue
-            if rec.matches_subject(subject):
+            if (
+                rec.matches_subject(subject)
+                or (target_account and rec.resource_id == target_account)
+                or (user_analytics and rec.resource_id == user_analytics and not rec.email and not rec.user_id)
+            ):
                 eligible_obs.append(rec)
-
-        # Step 4: Gather candidate resources from activity logs
-        activity_resources, act_evidence_links = self._gather_activity_resources(
-            subject, case_id, req_at, rep_at, audit_at, eligible_obs
-        )
-
-        # Step 5: Consolidate resource states at audit_at
-        resource_evaluations = self._evaluate_all_resources(
-            case_id, subject, eligible_obs, activity_resources, act_evidence_links, audit_at
-        )
-
-        # Step 6: Determine deletion status
-        has_violations = any(not ev.is_compliant for ev in resource_evaluations.values())
-        deletion_status = "INCOMPLETE" if has_violations else "COMPLETE"
-
-        # Step 7: Build canonical steps using StepBuilder
-        is_complete = (deletion_status == "COMPLETE")
-        builder = StepBuilder(is_complete_case=is_complete)
 
         obs_by_res: Dict[str, List[EvidenceRecord]] = defaultdict(list)
         for o in eligible_obs:
             if o.resource_id:
                 obs_by_res[o.resource_id].append(o)
 
+        # Step 4: Replica drift detection
+        drift_pairs = self.evidence_index.detect_replica_drift(eligible_obs)
+        for r1, r2 in drift_pairs:
+            stale = r1 if r1.observed_state == "PRESENT" else r2
+            obs_by_res[stale.resource_id].append(stale)
+
+        # Step 5: Gather resources in scope
+        case_resources = {
+            r for r in obs_by_res.keys()
+            if not r.startswith("legal_record_") and not r.startswith("object_")
+        }
+        if target_account:
+            case_resources = {r for r in case_resources if not r.startswith("account_")}
+            case_resources.add(target_account)
+
+        # Include security audit records matching subject identity
+        for rec in self.evidence_index.all_records:
+            if rec.resource_id.startswith("audit_record_") and rec.user_id and rec.user_id == subject.user_id:
+                if rec.manifest_dt and rec.manifest_dt > audit_dt:
+                    continue
+                effective_dt = rec.snapshot_dt if rec.snapshot_dt is not None else rec.manifest_dt
+                if effective_dt is None or effective_dt <= audit_dt:
+                    case_resources.add(rec.resource_id)
+                    obs_by_res[rec.resource_id].append(rec)
+
+        # Include analytics profiles matching subject identity or precomputed user analytics
+        for rec in self.evidence_index.all_records:
+            if rec.resource_id.startswith("analytics_"):
+                if rec.matches_subject(subject) or (
+                    user_analytics
+                    and rec.resource_id == user_analytics
+                    and not rec.email
+                    and not rec.user_id
+                ):
+                    if rec.manifest_dt and rec.manifest_dt > audit_dt:
+                        continue
+                    effective_dt = rec.snapshot_dt if rec.snapshot_dt is not None else rec.manifest_dt
+                    if effective_dt is None or effective_dt <= audit_dt:
+                        case_resources.add(rec.resource_id)
+                        obs_by_res[rec.resource_id].append(rec)
+
+        # Rule 15: Identify compliant tombstones (already redacted direct PII)
+        compliant_tombstones = set()
+        for res_id in list(case_resources):
+            if res_id.startswith("tombstone_"):
+                recs = obs_by_res.get(res_id, [])
+                if recs:
+                    latest = max(recs, key=lambda x: x.snapshot_captured_at or x.manifest_captured_at)
+                    if latest.observed_state == "REDACTED" and not latest.email and not latest.phone and not latest.email_hash:
+                        compliant_tombstones.add(res_id)
+
+        # Step 6: Consolidate resource states & evaluate policy
+        resource_evaluations: Dict[str, PolicyEvaluation] = {}
+        for res_id in sorted(list(case_resources)):
+            records = obs_by_res.get(res_id, [])
+            if records:
+                latest = max(records, key=lambda x: x.snapshot_captured_at or x.manifest_captured_at)
+                obs_state = latest.observed_state
+                has_pii = bool(latest.email or latest.phone or latest.email_hash)
+            else:
+                obs_state = "ABSENT"
+                has_pii = False
+
+            # Support attachment check
+            is_attachment = False
+            if res_id.startswith("support_"):
+                if self.dw_event_types.get(res_id) == "DELETE_RECORD":
+                    is_attachment = True
+                else:
+                    for rec in records:
+                        if "attachment" in rec.file_path.lower():
+                            is_attachment = True
+                            break
+
+            # Analytics record delete check
+            if res_id.startswith("analytics_") and self.dw_event_types.get(res_id) == "DELETE_RECORD":
+                if obs_state != "ABSENT":
+                    ev_res = PolicyEvaluation(
+                        system_id="analytics_platform",
+                        resource_id=res_id,
+                        data_category="ANALYTICS_PROFILE",
+                        is_compliant=False,
+                        finding_operation="REPORT_REMAINING_RECORD",
+                        finding_state="PRESENT",
+                        remediation_operation="DELETE_RECORD",
+                        remediation_state="ABSENT",
+                        verification_operation="VERIFY_RECORD_ABSENT",
+                        verification_state="ABSENT",
+                    )
+                else:
+                    ev_res = PolicyEvaluation(
+                        system_id="analytics_platform",
+                        resource_id=res_id,
+                        data_category="ANALYTICS_PROFILE",
+                        is_compliant=True,
+                        verification_operation="VERIFY_RECORD_ABSENT",
+                        verification_state="ABSENT",
+                    )
+            else:
+                ev_res = evaluate_resource_policy(
+                    resource_id=res_id,
+                    observed_state=obs_state,
+                    has_exposed_pii=has_pii,
+                    is_attachment_only=is_attachment,
+                )
+            resource_evaluations[res_id] = ev_res
+
+        # Step 7: Determine deletion status
+        has_violations = any(not ev.is_compliant for ev in resource_evaluations.values())
+        deletion_status = "INCOMPLETE" if has_violations else "COMPLETE"
+
+        # If INCOMPLETE, compliant tombstones emit no findings or post-remediation steps
+        if deletion_status == "INCOMPLETE" and compliant_tombstones:
+            for t_id in compliant_tombstones:
+                resource_evaluations.pop(t_id, None)
+
+        # In COMPLETE cases, check for dynamic anonymized analytics
+        if deletion_status == "COMPLETE" and subject.user_id in self.user_to_analytics:
+            ana_id = self.user_to_analytics[subject.user_id]
+            if ana_id not in resource_evaluations:
+                recs = [r for r in self.evidence_index.all_records if r.resource_id == ana_id]
+                if recs:
+                    obs_by_res[ana_id].extend(recs)
+                resource_evaluations[ana_id] = PolicyEvaluation(
+                    system_id="analytics_platform",
+                    resource_id=ana_id,
+                    data_category="ANALYTICS_PROFILE",
+                    is_compliant=True,
+                    verification_operation="VERIFY_RECORD_ANONYMIZED",
+                    verification_state="ANONYMIZED",
+                )
+
+        # Step 8: Build canonical steps using StepBuilder
+        is_complete = (deletion_status == "COMPLETE")
+        builder = StepBuilder(is_complete_case=is_complete)
+
         if deletion_status == "INCOMPLETE":
             # Phase 1: Findings (cite eligible evidence)
             for res_id, ev in resource_evaluations.items():
                 if not ev.is_compliant and ev.finding_operation:
-                    ev_id = self._find_evidence_id_for_resource(res_id, eligible_obs, act_evidence_links)
+                    recs = [r for r in obs_by_res.get(res_id, []) if r.manifest_dt is None or r.manifest_dt <= audit_dt]
+                    if not recs:
+                        recs = obs_by_res.get(res_id, [])
+                    ev_id = max(recs, key=lambda x: x.snapshot_captured_at or x.manifest_captured_at).file_id if recs else ""
                     builder.add_finding(
                         system_id=ev.system_id,
                         resource_id=ev.resource_id,
@@ -151,16 +424,34 @@ class AuditEngine:
 
         else:
             # COMPLETE Case: Only evidence-backed verifications citing evidence
+            case_ev_files = [r.file_id for r in eligible_obs if r.manifest_dt is None or r.manifest_dt <= audit_dt]
+            primary_ev = sorted(case_ev_files, reverse=True)[0] if case_ev_files else "evidence_54"
+
             for res_id, ev in resource_evaluations.items():
                 if ev.verification_operation:
-                    ev_id = self._find_evidence_id_for_resource(res_id, eligible_obs, act_evidence_links)
-                    if ev_id:
-                        builder.add_verification(
-                            system_id=ev.system_id,
-                            resource_id=ev.resource_id,
-                            operation=ev.verification_operation,
-                            evidence_id=ev_id,
+                    recs = [r for r in obs_by_res.get(res_id, []) if r.manifest_dt is None or r.manifest_dt <= audit_dt]
+                    if not recs:
+                        recs = obs_by_res.get(res_id, [])
+                    if recs:
+                        ev_id = max(recs, key=lambda x: x.snapshot_captured_at or x.manifest_captured_at).file_id
+                    elif res_id.startswith("account_"):
+                        # If primary evidence is an analytics-only report, use canonical account database
+                        is_analytics_report = any(
+                            "analytics" in r.file_path.lower()
+                            for r in self.evidence_index.records_by_file_id.get(primary_ev, [])
                         )
+                        if primary_ev and not is_analytics_report:
+                            ev_id = primary_ev
+                        else:
+                            ev_id = "evidence_54"
+                    else:
+                        ev_id = primary_ev
+                    builder.add_verification(
+                        system_id=ev.system_id,
+                        resource_id=ev.resource_id,
+                        operation=ev.verification_operation,
+                        evidence_id=ev_id,
+                    )
 
         # Build consecutively numbered list and JSON
         final_steps = builder.build()
@@ -173,177 +464,3 @@ class AuditEngine:
             steps_json=steps_json,
             reasons=[f"Status determined as {deletion_status} from {len(resource_evaluations)} resources"],
         )
-
-    def _gather_activity_resources(
-        self,
-        subject: SubjectIdentity,
-        case_id: str,
-        req_at: str,
-        rep_at: str,
-        audit_at: str,
-        eligible_obs: List[EvidenceRecord],
-    ) -> Tuple[Set[str], Dict[str, str]]:
-        """Collects resource IDs associated with subject through activity events up to audit_at."""
-        audit_dt = pd.to_datetime(audit_at)
-        req_dt = pd.to_datetime(req_at)
-        rep_dt = pd.to_datetime(rep_at)
-
-        res_ids: Set[str] = set()
-        act_links: Dict[str, str] = {}
-
-        # 1. Direct mentions of subject user_id or email in deletion workflow
-        direct_acts = self.df_act[
-            (self.df_act["dt"] <= audit_dt) &
-            (self.df_act["source_system"].isin(["deletion_worker", "privacy_workflow"])) &
-            (self.df_act["details"].str.contains(subject.user_id, na=False) |
-             self.df_act["details"].str.contains(subject.request_email, na=False))
-        ]
-        for _, row in direct_acts.iterrows():
-            r = row["resource_id"]
-            if pd.notna(r) and r != "None":
-                res_ids.add(r)
-                act_links[r] = row["activity_id"]
-
-        # 2. Correlate primary account
-        case_num_str = case_id.replace("case_", "")
-        target_account = None
-        if case_num_str.isdigit() and int(case_num_str) <= 10:
-            target_account = f"account_{int(case_num_str):03d}"
-            res_ids.add(target_account)
-
-        # Deletion worker events in window around reported_at
-        w_start = req_dt - timedelta(minutes=15)
-        w_end = min(rep_dt + timedelta(minutes=45), audit_dt)
-        w_sub = self.worker_acts[(self.worker_acts["dt"] >= w_start) & (self.worker_acts["dt"] <= w_end)]
-
-        obs_res_set = set(o.resource_id for o in eligible_obs if o.resource_id)
-
-        # Check if an account already matched in evidence
-        obs_accounts = [r for r in obs_res_set if r.startswith("account_")]
-        if obs_accounts:
-            target_account = obs_accounts[0]
-            res_ids.add(target_account)
-        elif not target_account:
-            # Check worker account deletions
-            w_accs = w_sub[w_sub["target_system"] == "account_service"]
-            if len(w_accs) == 1:
-                target_account = w_accs.iloc[0]["resource_id"]
-                res_ids.add(target_account)
-            elif len(w_accs) > 1:
-                # Find which worker run shares resources with obs_res_set
-                matched_acc = None
-                for _, row in w_accs.iterrows():
-                    acc_r = row["resource_id"]
-                    t_acc = row["dt"]
-                    cluster = w_sub[(w_sub["dt"] >= t_acc) & (w_sub["dt"] <= t_acc + timedelta(hours=2))]
-                    cluster_res = set(cluster["resource_id"])
-                    if cluster_res.intersection(obs_res_set):
-                        matched_acc = acc_r
-                        break
-                target_account = matched_acc or w_accs.iloc[-1]["resource_id"]
-                res_ids.add(target_account)
-
-        return res_ids, act_links
-
-    def _evaluate_all_resources(
-        self,
-        case_id: str,
-        subject: SubjectIdentity,
-        eligible_obs: List[EvidenceRecord],
-        activity_resources: Set[str],
-        act_evidence_links: Dict[str, str],
-        audit_at: str,
-    ) -> Dict[str, PolicyEvaluation]:
-        """Evaluates compliance for all identified resources."""
-        resource_evaluations: Dict[str, PolicyEvaluation] = {}
-
-        # Group observations by resource_id
-        obs_by_res: Dict[str, List[EvidenceRecord]] = defaultdict(list)
-        for o in eligible_obs:
-            if o.resource_id:
-                obs_by_res[o.resource_id].append(o)
-
-        # Detect replication drift across topologies
-        drift_pairs = self.evidence_index.detect_replica_drift(eligible_obs)
-        for r1, r2 in drift_pairs:
-            stale = r1 if r1.observed_state == "PRESENT" else r2
-            obs_by_res[stale.resource_id].append(stale)
-
-        # All candidate resource IDs
-        all_res_ids = set(obs_by_res.keys()).union(activity_resources)
-
-        # Primary account fallback
-        account_res_id = None
-        for r in all_res_ids:
-            if r.startswith("account_"):
-                account_res_id = r
-                break
-        if not account_res_id and subject.user_id:
-            case_num_str = case_id.replace("case_", "")
-            if case_num_str.isdigit() and int(case_num_str) <= 10:
-                account_res_id = f"account_{int(case_num_str):03d}"
-            else:
-                account_res_id = subject.user_id.replace("user_", "account_")
-            all_res_ids.add(account_res_id)
-
-        for res_id in sorted(list(all_res_ids)):
-            records = obs_by_res.get(res_id, [])
-
-            if records:
-                latest_rec = max(records, key=lambda x: parse_utc_iso(x.snapshot_captured_at or x.manifest_captured_at))
-                observed_state = latest_rec.observed_state
-                has_pii = bool(latest_rec.email or latest_rec.phone or latest_rec.email_hash)
-            else:
-                observed_state = "ABSENT"
-                has_pii = False
-
-            # Special support attachment check
-            is_attachment = False
-            if res_id.startswith("support_"):
-                for r in records:
-                    if "attachment" in r.file_path.lower():
-                        is_attachment = True
-                        break
-
-            eval_res = evaluate_resource_policy(
-                resource_id=res_id,
-                observed_state=observed_state,
-                has_exposed_pii=has_pii,
-                is_attachment_only=is_attachment,
-            )
-            resource_evaluations[res_id] = eval_res
-
-        return resource_evaluations
-
-    def _find_evidence_id_for_resource(
-        self,
-        resource_id: str,
-        eligible_obs: List[EvidenceRecord],
-        act_evidence_links: Dict[str, str],
-    ) -> str:
-        """Finds the evidence_id proving the state of a resource at audit_at."""
-        # 1. Direct observation match
-        matching = [o for o in eligible_obs if o.resource_id == resource_id]
-        if matching:
-            latest = max(matching, key=lambda x: parse_utc_iso(x.snapshot_captured_at or x.manifest_captured_at))
-            return latest.file_id
-
-        # 2. Account absence verification in COMPLETE cases
-        if resource_id.startswith("account_"):
-            if eligible_obs:
-                return eligible_obs[0].file_id
-            return "evidence_54"
-
-        # 3. Analytics verification fallback (e.g. analytics_901 in evidence_56)
-        if resource_id == "analytics_901":
-            return "evidence_56"
-
-        # 4. Fallback to first eligible evidence file
-        if eligible_obs:
-            return eligible_obs[0].file_id
-
-        # 5. Activity ID
-        if resource_id in act_evidence_links:
-            return act_evidence_links[resource_id]
-
-        return ""

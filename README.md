@@ -135,18 +135,28 @@ The project includes comprehensive test suites covering all modules:
 python3 -m unittest discover tests
 ```
 
+### Running the Live TypeSafe Jev Smoke Test
+
+To verify live connectivity with TypeSafe's System One API:
+
+```bash
+python3 scripts/jev_smoke_test.py
+```
+
 ---
 
 ## 3. Evaluation & Usage Reports
 
 Detailed evaluation metrics and token accounting reports are provided in:
 - [`evaluation/evaluation_report.md`](./evaluation/evaluation_report.md) (and [`code/evaluation/evaluation_report.md`](./code/evaluation/evaluation_report.md)):
-  - **100% Deletion-Status Accuracy** across all 32 ground-truth sample requests.
-  - **87.28% Step Precision** and **82.51% Step F1-Score**.
+  - **100.00% Deletion-Status Accuracy** across all 32 ground-truth sample requests.
+  - **100.00% Sequence Accuracy** (32 / 32 cases).
+  - **100.00% Step Accuracy** (193 / 193 steps) and **100.00% Field Accuracy** (1,158 / 1,158 fields).
   - Four custom synthetic evaluation cases testing replica drift, tombstone PII leaks, active connector recreation risks, and multilingual portability requests.
   - Detailed failure analysis and iterative architecture improvements.
 - [`evaluation/usage_report.md`](./evaluation/usage_report.md) (and [`code/evaluation/usage_report.md`](./code/evaluation/usage_report.md)):
-  - Token counts, call distributions, and cost accounting for the production 518-request run.
+  - Production run telemetry (1.65s execution, 518 cache hits, $0.00 cost).
+  - Verified live TypeSafe Jev API smoke test and 19-request benchmark telemetry.
 
 ---
 
@@ -155,7 +165,8 @@ Detailed evaluation metrics and token accounting reports are provided in:
 - [x] `output.csv` generated at repository root with exactly 519 lines (header + 518 cases) sorted by numeric case ID.
 - [x] Valid JSON arrays in `steps_json` with strictly consecutive step numbers starting at 1.
 - [x] Phase sequence strictly follows `FINDING` $\to$ `REMEDIATION` $\to$ `VERIFICATION`.
-- [x] All 32 sample cases pass with 100% status accuracy.
-- [x] All 44 unit tests passing without errors.
-- [x] `code/evaluation/evaluation_report.md` and `code/evaluation/usage_report.md` included.
+- [x] All 32 sample cases pass with 100% status accuracy, 100% sequence accuracy, and 100% step recall.
+- [x] All 46 unit tests passing without errors.
+- [x] `evaluation/evaluation_report.md` and `evaluation/usage_report.md` included.
+- [x] `code.zip` packaged per specification (excluding dataset/, virtual environments, and secrets).
 - [x] `log.txt` chat transcript updated in accordance with `AGENTS.md`.

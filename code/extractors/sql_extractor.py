@@ -275,10 +275,15 @@ class SQLExtractor(BaseExtractor):
         ).strip()
         system_id = system_for_resource(resource_id, default=outer_row.get("origin_system", origin))
 
+        doc = inner_json.get("document") if isinstance(inner_json.get("document"), dict) else {}
+
         user_id = (
             inner_json.get("user_id")
             or inner_json.get("customer_reference")
             or inner_json.get("subject_reference")
+            or doc.get("user_id")
+            or doc.get("customer_reference")
+            or doc.get("subject_reference")
         )
         user_id = str(user_id).strip() if user_id else None
 
@@ -287,13 +292,15 @@ class SQLExtractor(BaseExtractor):
             or inner_json.get("customer_email")
             or inner_json.get("requester_email")
             or inner_json.get("owner_email")
+            or doc.get("email")
+            or doc.get("customer_email")
         )
         email = str(email).strip().lower() if email else None
 
-        phone = inner_json.get("phone") or inner_json.get("requester_phone")
+        phone = inner_json.get("phone") or inner_json.get("requester_phone") or doc.get("phone")
         phone = str(phone).strip() if phone else None
 
-        email_hash = inner_json.get("email_hash")
+        email_hash = inner_json.get("email_hash") or doc.get("email_hash")
         email_hash = str(email_hash).strip().lower() if email_hash else None
 
         retention_until = inner_json.get("retention_until")

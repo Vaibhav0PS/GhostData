@@ -79,8 +79,10 @@ class LogExtractor(BaseExtractor):
             lookup_key = kv.get("lookup_key")
             lookup_val = kv.get("lookup_value")
             identifier = kv.get("identifier")
+            corr_key = str(kv.get("correlation_key") or "").strip().strip('"')
+            subj_key = str(kv.get("subject_key") or "").strip().strip('"')
 
-            for cand in (lookup_key, lookup_val, identifier):
+            for cand in (lookup_key, lookup_val, identifier, corr_key, subj_key):
                 if not user_id and cand and str(cand).startswith("user_"):
                     user_id = str(cand)
 
@@ -92,10 +94,9 @@ class LogExtractor(BaseExtractor):
                 or kv.get("customer_email")
                 or kv.get("requester_email")
                 or kv.get("owner_email")
-                or kv.get("correlation_key")
                 or kv.get("matched_value")
             )
-            for cand in (lookup_key, lookup_val, identifier):
+            for cand in (lookup_key, lookup_val, identifier, corr_key, subj_key):
                 if not email and cand and "@" in str(cand):
                     email = str(cand)
 
@@ -185,9 +186,11 @@ class LogExtractor(BaseExtractor):
         # Backup restore policies
         if resource_id.startswith("backup_"):
             ra = kv.get("restore_allowed")
-            if ra in (False, 0, "false", "0"):
+            db = kv.get("deletion_block")
+            el = kv.get("eligible")
+            if ra in (False, 0, "false", "0") or db in (True, 1, "true", "1"):
                 return "BLOCKED"
-            elif ra in (True, 1, "true", "1"):
+            elif ra in (True, 1, "true", "1") or db in (False, 0, "false", "0") or el in (True, 1, "true", "1"):
                 return "ACTIVE"
 
         # Analytics profiles

@@ -17,6 +17,7 @@ ENV/
 .cache/
 .pytest_cache/
 code/cache/
+scratch/
 
 # IDE
 .idea/

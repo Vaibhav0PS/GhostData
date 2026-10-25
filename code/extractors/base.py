@@ -69,8 +69,21 @@ class EvidenceRecord:
     raw_fields: Dict[str, Any] = field(default_factory=dict)
     details: str = ""
     parser_errors: List[str] = field(default_factory=list)
+    manifest_dt: Any = None
+    snapshot_dt: Any = None
 
     def __post_init__(self) -> None:
+        if self.manifest_captured_at:
+            try:
+                self.manifest_dt = parse_utc_iso(self.manifest_captured_at)
+            except Exception:
+                self.manifest_dt = None
+        if self.snapshot_captured_at:
+            try:
+                self.snapshot_dt = parse_utc_iso(self.snapshot_captured_at)
+            except Exception:
+                self.snapshot_dt = None
+
         if self.resource_id and not self.system_id:
             self.system_id = system_for_resource(self.resource_id, default=self.source_origin)
         if self.email:
