@@ -1,6 +1,8 @@
-# HackerRank Orchestrate — October 2026: Ghost Data Still Exists
+# Ghost Data Still Exists
 
 An AI-powered deletion audit agent for Northstar Shop that verifies whether personal data was truly purged across distributed microservices, multi-region database replicas, search indices, support message histories, customer file attachments, and background synchronization pipelines.
+
+_Built for HackerRank Orchestrate (October 2026)._
 
 ---
 
@@ -105,8 +107,8 @@ The deletion audit engine is designed around seven decoupled, testable component
 
 ```bash
 # Clone the repository
-git clone https://github.com/interviewstreet/hackerrank-orchestrate-october26.git
-cd hackerrank-orchestrate-october26
+git clone https://github.com/Vaibhav0PS/GhostData.git
+cd GhostData
 
 # Install dependencies
 pip install -r requirements.txt
