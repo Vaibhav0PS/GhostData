@@ -25,3 +25,7 @@ evaluation/run_*.json
 .idea/
 .vscode/
 *.swp
+
+# Local agent transcripts
+/log.txt
+/agent-trace.zip
